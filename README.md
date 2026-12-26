@@ -6,7 +6,7 @@ A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox 
 Use `cluster_info` to discover resources, `lxc_list` to find containers,
 `lxc_get` to inspect runtime state and pending changes, and `task_get` to
 check a Proxmox task. In safe and full modes, `lxc_create` can also
-preview and create a guest from an OS image.
+preview and create a guest from an OS image or a container template.
 
 ## Run locally
 
@@ -85,6 +85,13 @@ The default is an unprivileged container with DHCP on the sole eligible
 bridge. Set `start: false` to leave it stopped. To require a local image,
 set `auto_download: false`. Use `confirm_actions: [lxc_create]` to require
 interactive approval. See [creation options](docs/tools.md#creating-containers).
+
+## Clone a template
+
+Call `lxc_create` with `{"hostname":"demo","template":"200","dry_run":true}`.
+Use the template VMID as a string or its exact hostname. Full clones are
+the default. For a linked clone set `clone_mode` to `linked`. The server
+checks support before submitting the plan. See [clone options](docs/tools.md#cloning-templates).
 
 ## Access policy
 

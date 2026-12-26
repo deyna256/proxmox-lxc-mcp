@@ -47,6 +47,7 @@ func visibleContainers(ctx context.Context, t target, node string) ([]containerI
 			continue
 		}
 		var r struct {
+			Template                pve.PVEBool
 			Name, Status, Tags      string
 			VMID                    json.Number
 			MaxCPU, MaxMem, MaxDisk pve.PVEInt
@@ -59,7 +60,7 @@ func visibleContainers(ctx context.Context, t target, node string) ([]containerI
 			return nil, errors.New("incomplete or invalid container identity or status")
 		}
 		items = append(items, containerInfo{
-			ID: id, Name: r.Name, Node: scope.Node, Status: r.Status, Pool: scope.Pool,
+			template: r.Template.Bool(), ID: id, Name: r.Name, Node: scope.Node, Status: r.Status, Pool: scope.Pool,
 			Cores: int64(r.MaxCPU), Memory: int64(r.MaxMem), Disk: int64(r.MaxDisk),
 			Tags: strings.FieldsFunc(r.Tags, func(ch rune) bool { return ch == ';' || ch == ',' }),
 		})

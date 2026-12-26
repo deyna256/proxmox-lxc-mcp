@@ -43,7 +43,7 @@ for units, defaults and approval rules.
 ## Creating containers
 
 Use `os` with an alias such as `debian-13` (standard amd64 image), an
-archive filename, or a full image volume ID. Clone support is planned.
+archive filename, or a full image volume ID.
 An alias must match a single image. Missing images can be downloaded
 through Proxmox from its official catalogue. The catalogue may omit
 archive sizes, so root storage is checked again after a download.
@@ -59,6 +59,29 @@ DHCP, set `networks`, for example
 `[{"id":"net0","bridge":"vmbr0","ip":"192.0.2.10/24","gw":"192.0.2.1"}]`.
 Use an empty array for no interfaces. The result includes the plan and
 the last verified container state in `observed` when available.
+
+## Cloning templates
+
+Supply `template` as a decimal VMID string or an exact hostname of one
+visible, stopped LXC template. An explicit source replaces the preset
+source. Supplying both `template` and `os` in one request is invalid.
+
+```json
+{"hostname":"build-1","template":"debian-base","memory":2048,"disk":24,"start":false,"dry_run":true}
+```
+
+The clone stays on the source node. Full clones can use a different
+`storage`. Linked clones require `clone_mode: "linked"`, inherit storage
+and depend on the template. Both retain networking and privilege mode.
+Omit SSH keys, networks and image download options. Ensure inherited
+static addresses are appropriate before starting the clone.
+
+The server checks inherited and resulting allocations. Unspecified
+resources stay unchanged. Overrides apply to the verified new guest
+before start. The root disk may only grow. If a call stops after clone
+submission, the task references the source template and the result
+`id` identifies the new guest. Check that ID before requesting any
+remaining steps.
 
 ## Reading containers
 

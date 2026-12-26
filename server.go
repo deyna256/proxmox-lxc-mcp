@@ -67,7 +67,7 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
 	registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
 	if cfg.Mode == "full" || cfg.Mode == "safe" {
-		tool := &mcp.Tool{Name: "lxc_create", Description: "Create a container from a local image or an official catalogue image. Use dry_run to preview placement and downloads.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)}}
+		tool := &mcp.Tool{Name: "lxc_create", Description: "Create a container from an OS image or clone a template. Use dry_run to preview placement and downloads.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)}}
 		registerTool(server, clients, tool, func(ctx context.Context, t target, req *mcp.CallToolRequest, args createArgs) (*mcp.CallToolResult, writeResult, error) {
 			return t.write(ctx, req, &creation{target: t, args: args}, args.writeOptions)
 		})

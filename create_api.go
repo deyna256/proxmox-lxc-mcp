@@ -111,6 +111,12 @@ func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string,
 		id = strings.TrimPrefix(op.image, r.TemplateStorage+":vztmpl/")
 		raw, err = api.CreateAplinfo(ctx, p.Node, &nodes.CreateAplinfoParams{Storage: r.TemplateStorage, Template: id})
 	case "lxc_create":
+		if op.clone != nil {
+			kind = "vzclone"
+			id = strconv.FormatInt(op.clone.source, 10)
+			raw, err = api.CreateLxcClone(ctx, p.Node, id, &op.clone.params)
+			break
+		}
 		kind = "vzcreate"
 		params := nodes.CreateLxcParams{
 			Vmid: p.VMID, Hostname: &op.args.Hostname, Ostemplate: op.image,
@@ -125,6 +131,12 @@ func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string,
 			params.SshPublicKeys = new(strings.Join(op.args.Keys, "\n"))
 		}
 		raw, err = api.CreateLxc(ctx, p.Node, &params)
+	case "lxc_update":
+		op.clone.update.Digest = &op.clone.digest
+		return "", api.UpdateLxcConfig(ctx, p.Node, id, &op.clone.update)
+	case "lxc_disk.resize":
+		kind = "resize"
+		raw, err = api.UpdateLxcResize(ctx, p.Node, id, &nodes.UpdateLxcResizeParams{Disk: "rootfs", Size: strconv.Itoa(r.Disk) + "G", Digest: &op.clone.digest})
 	case "lxc_power.start":
 		kind = "vzstart"
 		raw, err = api.CreateLxcStatusStart(ctx, p.Node, id, nil)
@@ -172,22 +184,27 @@ func (op *creation) VerifyStep(ctx context.Context, p changePlan, i int, out *wr
 		return errors.New("unexpected guest identity")
 	}
 	out.Observed = &details
-	current := *details.Current
-	unprivileged, err := strconv.ParseBool(current["unprivileged"])
-	if current["unprivileged"] == "" {
-		unprivileged, err = false, nil
-	}
-	if err != nil || unprivileged != *op.settings.Unprivileged ||
-		current["cores"] != strconv.Itoa(op.settings.Cores) || current["memory"] != strconv.Itoa(op.settings.Memory) ||
-		len(*details.Pending) != 0 || details.OtherPending || len(details.PendingDelete) > 0 {
-		return errors.New("unexpected container settings")
-	}
 	expected := "stopped"
 	if action == "lxc_power.start" {
 		expected = "running"
 	}
 	if c.Status != expected {
 		return errors.New("unexpected power state")
+	}
+	if len(*details.Pending) != 0 || details.OtherPending || len(details.PendingDelete) > 0 {
+		return errors.New("unexpected pending changes")
+	}
+	if op.clone != nil {
+		return op.verifyClone(ctx, p, action)
+	}
+	current := *details.Current
+	unprivileged, err := strconv.ParseBool(current["unprivileged"])
+	if current["unprivileged"] == "" {
+		unprivileged, err = false, nil
+	}
+	if err != nil || unprivileged != *op.settings.Unprivileged ||
+		current["cores"] != strconv.Itoa(op.settings.Cores) || current["memory"] != strconv.Itoa(op.settings.Memory) {
+		return errors.New("unexpected container settings")
 	}
 	return nil
 }
