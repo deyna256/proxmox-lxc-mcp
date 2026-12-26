@@ -30,7 +30,7 @@ func TestConnections(t *testing.T) {
     nodes: []
 `
 	c, err = loadConfig(configFile(t, cfg))
-	if err != nil || len(c.Connections) != 1 || c.Connections["lab"].URL.port != 443 || !c.Connections["lab"].Nodes.deniesAll() {
+	if err != nil || len(c.Connections) != 1 || c.Connections["lab"].URL.port != 443 || !c.Connections["lab"].Nodes.DeniesAll() {
 		t.Fatalf("explicit connection: %v", err)
 	}
 	for _, bad := range []string{
@@ -64,21 +64,5 @@ func TestYAMLTypes(t *testing.T) {
 	cfg, err := loadConfig(configFile(t, base+"    nodes: ['false', '1']\npresets: {dev: {os: debian-13, cores: 2, memory: 512, disk: 8}}"))
 	if err != nil || cfg.Presets["dev"].Cores != 2 || len(cfg.Connections["lab"].Nodes) != 2 {
 		t.Fatalf("valid configuration: %v", err)
-	}
-}
-
-func TestAllowlist(t *testing.T) {
-	for _, tc := range []struct {
-		list              allowlist
-		denyAll, allowPVE bool
-	}{
-		{nil, false, true},
-		{allowlist{}, true, false},
-		{allowlist{"pve"}, false, true},
-		{allowlist{"other"}, false, false},
-	} {
-		if tc.list.deniesAll() != tc.denyAll || tc.list.allows("pve") != tc.allowPVE {
-			t.Errorf("unexpected access for %#v", tc.list)
-		}
 	}
 }

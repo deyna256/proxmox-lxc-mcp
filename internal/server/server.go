@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -55,18 +57,18 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	}
 	presets := slices.Sorted(maps.Keys(cfg.Presets))
 	registerRead(server, clients, "cluster_info", "List online nodes, capacity, active storage, bridges, pools and preset names for one Proxmox connection.", func(ctx context.Context, t target, args clusterArgs) (inventory, error) {
-		policy, err := t.gate.cfg.connection(t.name)
+		conn, err := t.gate.cfg.connection(t.name)
 		if err != nil {
 			return inventory{}, err
 		}
-		info, err := discover(ctx, t.client, policy, args.Node)
+		info, err := discover(ctx, t.client, conn, args.Node)
 		info.Connection = t.name
 		info.Presets = append([]string{}, presets...)
 		return info, err
 	})
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
-	writable := cfg.writable()
+	writable := policy.Writable(cfg.Mode)
 	if cfg.caller == "" || writable {
 		registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
 	}
@@ -145,8 +147,6 @@ func toolFailure[T any](out T) (*mcp.CallToolResult, T, error) {
 	return &mcp.CallToolResult{IsError: true, StructuredContent: out, Content: []mcp.Content{&mcp.TextContent{Text: string(body)}}}, out, nil
 }
 
-func (cfg config) writable() bool { return cfg.Mode == "full" || cfg.Mode == "safe" }
-
 func groupDefinition[T any](cfg config, tool string, descriptions map[string]string) (*mcp.Tool, error) {
 	schema, err := jsonschema.For[T](nil)
 	if err != nil {
@@ -157,15 +157,15 @@ func groupDefinition[T any](cfg config, tool string, descriptions map[string]str
 	readOnly, destructive := true, false
 	for _, name := range slices.Sorted(maps.Keys(descriptions)) {
 		key := tool + "." + name
-		rule, ok := actions[key]
-		if !ok || applies(cfg.DisabledTools, key) || !cfg.writable() && !rule.readOnly {
+		rule, ok := policy.Lookup(key)
+		if !ok || policy.Applies(cfg.DisabledTools, key) || !policy.Writable(cfg.Mode) && !rule.ReadOnly {
 			continue
 		}
 		action.Enum = append(action.Enum, name)
 		effects = append(effects, name+" ("+descriptions[name]+")")
-		readOnly = readOnly && rule.readOnly
+		readOnly = readOnly && rule.ReadOnly
 		// Restore can overwrite a guest even when archive deletion is disabled.
-		destructive = destructive || rule.disruptive || key == "lxc_backup.restore"
+		destructive = destructive || rule.Disruptive || key == "lxc_backup.restore"
 	}
 	if len(effects) == 0 {
 		return nil, nil

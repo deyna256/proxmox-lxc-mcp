@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -36,7 +38,7 @@ func taskFixture(t *testing.T, status func(http.ResponseWriter, *http.Request)) 
 		}
 	}))
 	t.Cleanup(srv.Close)
-	c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Nodes: allowlist{"a"}, Pools: allowlist{"lab"}}
+	c := testConnection(t, srv, policy.Scope{Nodes: policy.Allowlist{"a"}, Pools: policy.Allowlist{"lab"}})
 	return config{Mode: "full", Connections: map[string]connection{"lab": c}}
 }
 
@@ -93,7 +95,7 @@ func TestTask(t *testing.T) {
 			}
 		}
 		c := cfg.Connections["lab"]
-		c.Pools = allowlist{"other"}
+		c.Pools = policy.Allowlist{"other"}
 		cfg.Connections["lab"] = c
 		result, err := connect(t, cfg).CallTool(t.Context(), &mcp.CallToolParams{Name: "task_get", Arguments: map[string]string{"node": "a", "task_id": sampleTask}})
 		if err != nil || !result.IsError || calls.Load() != 1 {
@@ -143,7 +145,7 @@ func TestTaskWait(t *testing.T) {
 			defer client.Close()
 			dst := target{name: "lab", client: client, gate: &writeGate{cfg: &cfg, audit: io.Discard}}
 			op := exampleChange()
-			op.plan.Steps = append(op.plan.Steps, step{"lxc_power.start", "start"})
+			op.plan.Steps = append(op.plan.Steps, policy.Step{Action: "lxc_power.start", Effect: "start"})
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			res, out, err := dst.write(ctx, nil, op, tc.options)

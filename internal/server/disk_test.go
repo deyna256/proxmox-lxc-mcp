@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -64,7 +66,7 @@ func TestDisk(t *testing.T) {
 			var writes atomic.Int32
 			srv := diskFixture(t, tc.name, &writes)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Pools: allowlist{"lab"}, Storages: allowlist{"ssd", "fast"}, Limits: limits{Disk: 16}}
+			c := testConnection(t, srv, policy.Scope{Pools: policy.Allowlist{"lab"}, Storages: policy.Allowlist{"ssd", "fast"}, Limits: policy.Limits{Disk: 16}})
 			if strings.HasSuffix(tc.name, "limit") {
 				c.Limits.Disk = 11
 			}

@@ -8,9 +8,11 @@ node. Generated API coverage alone does not establish runtime compatibility.
 ## Code layout
 
 - `main.go` keeps the root command installable and passes the build version to the server.
-- `internal/server` handles commands, transports, access rules and LXC operations.
+- `internal/server` handles commands, transports and LXC operations.
   Start with `run.go` for command dispatch, `server.go` for tool registration
   and `write.go` for execution and verification.
+- `internal/policy` checks proposed changes against the caller's permissions
+  and resource limits. It receives a plan and rules without API credentials.
 - `internal/editor` previews and saves MCP entries for VS Code and Cursor.
   It receives the client entry without the server configuration.
 - `internal/schema` is a separate command for comparing upstream API definitions.

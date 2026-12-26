@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/cluster"
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 )
@@ -111,7 +113,7 @@ func (t target) downloadImage(ctx context.Context, node, storage, image string) 
 	return t.taskResponse(node, "download", file, raw, err)
 }
 
-func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string, error) {
+func (op *creation) ApplyStep(ctx context.Context, p policy.Plan, i int) (string, error) {
 	api := nodes.New(op.client)
 	r := op.settings
 	var raw *json.RawMessage
@@ -183,7 +185,7 @@ func usableImage(images []templateSource) bool {
 	return len(images) == 1 && images[0].Size > 0
 }
 
-func (op *creation) VerifyStep(ctx context.Context, p changePlan, i int, out *writeResult) error {
+func (op *creation) VerifyStep(ctx context.Context, p policy.Plan, i int, out *writeResult) error {
 	action := p.Steps[i].Action
 	if action == "lxc_template.download" {
 		images, err := op.localImages(ctx, p.Node, op.settings.TemplateStorage, strings.TrimPrefix(op.image, op.settings.TemplateStorage+":vztmpl/"))

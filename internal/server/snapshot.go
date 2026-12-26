@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -48,7 +50,7 @@ type snapshotResult struct {
 var snapshotName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{1,39}$`)
 
 func snapshotTool(ctx context.Context, t target, req *mcp.CallToolRequest, a snapshotArgs) (*mcp.CallToolResult, snapshotResult, error) {
-	if applies(t.gate.cfg.DisabledTools, "lxc_snapshot."+a.Action) {
+	if policy.Applies(t.gate.cfg.DisabledTools, "lxc_snapshot."+a.Action) {
 		return nil, snapshotResult{}, errors.New("snapshot action disabled")
 	}
 	if a.Action != "list" {
@@ -144,74 +146,74 @@ type snapshotChange struct {
 	retained map[string]bool
 }
 
-func (op *snapshotChange) Plan(ctx context.Context) (changePlan, error) {
+func (op *snapshotChange) Plan(ctx context.Context) (policy.Plan, error) {
 	state, err := op.inspectGuest(ctx, op.args.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p := state.changePlan
+	p := state.Plan
 	tree, err := op.snapshots(ctx, p.Node, p.VMID)
 	if err != nil || tree.digest != p.Digest {
-		return changePlan{}, errors.New("refresh the guest and snapshot inventory")
+		return policy.Plan{}, errors.New("refresh the guest and snapshot inventory")
 	}
 	op.before = tree
 	name, action := op.args.Snapshot, op.args.Action
 	var found snapshotInfo
 	for _, item := range tree.items {
 		if item.State != "" {
-			return changePlan{}, errors.New("resolve incomplete snapshots before writing")
+			return policy.Plan{}, errors.New("resolve incomplete snapshots before writing")
 		}
 		if item.Name == name {
 			found = item
 		}
 		if item.Parent == name {
-			return changePlan{}, errors.New("dependent snapshots exist")
+			return policy.Plan{}, errors.New("dependent snapshots exist")
 		}
 	}
 	if action == "create" && found.Name != "" || action != "create" && found.Name == "" {
-		return changePlan{}, errors.New("check snapshot name using list")
+		return policy.Plan{}, errors.New("check snapshot name using list")
 	}
 	api := nodes.New(op.client)
 	feature, err := api.ListLxcFeature(ctx, p.Node, strconv.FormatInt(p.VMID, 10), &nodes.ListLxcFeatureParams{Feature: "snapshot"})
 	if err != nil || !feature.HasFeature.Bool() {
-		return changePlan{}, errors.New("snapshot support unavailable for this storage")
+		return policy.Plan{}, errors.New("snapshot support unavailable for this storage")
 	}
 	effect := "create snapshot " + name
 	if action != "create" {
 		if found.Timestamp <= 0 {
-			return changePlan{}, errors.New("unknown snapshot timestamp")
+			return policy.Plan{}, errors.New("unknown snapshot timestamp")
 		}
 		node := nodeInfo{Name: p.Node}
 		if err := node.inspectStorage(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name].Storages); err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 		saved, err := op.snapshotConfig(ctx, p, found, node)
 		if err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
-		p.includeConfig(saved)
+		includeConfig(&p, saved)
 		op.saved = saved
 		effect = fmt.Sprintf("permanently delete snapshot %s (timestamp %d)", name, found.Timestamp)
 		if action == "rollback" {
 			c, err := state.standalone(ctx, op.client)
 			if err != nil {
-				return changePlan{}, err
+				return policy.Plan{}, err
 			}
 			p.UID, p.Previous = c.uid, c.Status
 			if tree.running || c.Status != "stopped" {
-				return changePlan{}, errors.New("stop the guest before rollback")
+				return policy.Plan{}, errors.New("stop the guest before rollback")
 			}
 			if err := op.planRollback(ctx, &p, state.current); err != nil {
-				return changePlan{}, err
+				return policy.Plan{}, err
 			}
 			effect = fmt.Sprintf("roll back to %s (timestamp %d), permanently discard later disk and configuration changes and leave the guest stopped", name, found.Timestamp)
 		}
 	}
-	p.Steps = []step{{"lxc_snapshot." + action, effect}}
+	p.Steps = []policy.Step{{Action: "lxc_snapshot." + action, Effect: effect}}
 	return p, nil
 }
 
-func (op target) snapshotConfig(ctx context.Context, p changePlan, item snapshotInfo, node nodeInfo) (guestConfig, error) {
+func (op target) snapshotConfig(ctx context.Context, p policy.Plan, item snapshotInfo, node nodeInfo) (guestConfig, error) {
 	path := fmt.Sprintf("/nodes/%s/lxc/%d/snapshot/%s/config", url.PathEscape(p.Node), p.VMID, item.Name)
 	raw, err := op.client.GetBytesCtx(ctx, path, nil)
 	invalid := errors.New("cannot verify snapshot configuration and storage")
@@ -235,7 +237,7 @@ func (op target) snapshotConfig(ctx context.Context, p changePlan, item snapshot
 	return cfg, nil
 }
 
-func (op *snapshotChange) planRollback(ctx context.Context, p *changePlan, current guestConfig) error {
+func (op *snapshotChange) planRollback(ctx context.Context, p *policy.Plan, current guestConfig) error {
 	cores, err := op.nodeCores(ctx, p.Node, op.saved.Cores == 0)
 	if err != nil {
 		return err
@@ -262,7 +264,7 @@ func (op *snapshotChange) planRollback(ctx context.Context, p *changePlan, curre
 	return nil
 }
 
-func (op *snapshotChange) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *snapshotChange) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	api := nodes.New(op.client)
 	id, name := strconv.FormatInt(p.VMID, 10), op.args.Snapshot
 	var kind string
@@ -284,7 +286,7 @@ func (op *snapshotChange) ApplyStep(ctx context.Context, p changePlan, _ int) (s
 	return op.taskResponse(p.Node, kind, id, raw, err)
 }
 
-func (op *snapshotChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *snapshotChange) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	a := existingArgs{ID: &p.VMID}
 	a.Node = p.Node
 	c, err := a.resolve(ctx, op.target)

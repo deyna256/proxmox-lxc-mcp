@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
 )
 
 type httpConfig struct {
@@ -19,8 +21,8 @@ type httpConfig struct {
 type httpClient struct {
 	Token                                        string
 	Mode                                         string
-	Connections, Nodes, Storages, Bridges, Pools allowlist
-	Limits                                       limits
+	Connections, Nodes, Storages, Bridges, Pools policy.Allowlist
+	Limits                                       policy.Limits
 	Protected                                    []int64  `yaml:"protected_vmids"`
 	DisabledTools                                []string `yaml:"disabled_tools"`
 	ConfirmActions                               []string `yaml:"confirm_actions"`
@@ -63,33 +65,12 @@ func (h *httpConfig) validate(connections map[string]connection) error {
 				return errors.New("unknown HTTP client connection")
 			}
 		}
-		if err := validateActions(c.DisabledTools, c.ConfirmActions); err != nil {
+		if err := policy.ValidateActions(c.DisabledTools, c.ConfirmActions); err != nil {
 			return err
 		}
 		h.Clients[name] = c
 	}
 	return nil
-}
-
-// Preserve non-nil empty lists: no overlap must deny all.
-func (l allowlist) intersect(other allowlist) allowlist {
-	if other == nil {
-		return l
-	}
-	out := make(allowlist, 0, len(other))
-	for _, v := range other {
-		if l.allows(v) {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-func ceiling(a, b int) int {
-	if a == 0 || b == 0 {
-		return max(a, b)
-	}
-	return min(a, b)
 }
 
 func (cfg config) forClient(name string, client httpClient) config {
@@ -103,18 +84,18 @@ func (cfg config) forClient(name string, client httpClient) config {
 	connections := cfg.Connections
 	cfg.Connections = make(map[string]connection)
 	for id, c := range connections {
-		if !client.Connections.allows(id) {
+		if !client.Connections.Allows(id) {
 			continue
 		}
-		c.Nodes = c.Nodes.intersect(client.Nodes)
-		if c.Nodes.deniesAll() {
+		c.Nodes = c.Nodes.Intersect(client.Nodes)
+		if c.Nodes.DeniesAll() {
 			continue
 		}
-		c.Storages = c.Storages.intersect(client.Storages)
-		c.Pools = c.Pools.intersect(client.Pools)
-		c.Bridges = c.Bridges.intersect(client.Bridges)
+		c.Storages = c.Storages.Intersect(client.Storages)
+		c.Pools = c.Pools.Intersect(client.Pools)
+		c.Bridges = c.Bridges.Intersect(client.Bridges)
 		c.Protected = slices.Concat(c.Protected, client.Protected)
-		c.Limits = limits{Cores: ceiling(c.Limits.Cores, client.Limits.Cores), Memory: ceiling(c.Limits.Memory, client.Limits.Memory), Disk: ceiling(c.Limits.Disk, client.Limits.Disk)}
+		c.Limits = c.Limits.Intersect(client.Limits)
 		if client.AllowPrivileged != nil && !*client.AllowPrivileged {
 			c.AllowPrivileged = false
 		}

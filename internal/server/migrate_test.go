@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -78,16 +80,16 @@ func TestMigrate(t *testing.T) {
 			var finished atomic.Bool
 			srv := migrationFixture(t, tc.name, args, &writes, &prompts, &finished)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Pools: allowlist{"lab"}, Storages: allowlist{"ssd", "fast", "shared"}, Bridges: allowlist{"vmbr0"}, Limits: limits{Memory: 1024, Disk: 20}}
+			c := testConnection(t, srv, policy.Scope{Pools: policy.Allowlist{"lab"}, Storages: policy.Allowlist{"ssd", "fast", "shared"}, Bridges: policy.Allowlist{"vmbr0"}, Limits: policy.Limits{Memory: 1024, Disk: 20}})
 			if tc.name == "nodes denied" {
-				c.Nodes = allowlist{"a"}
+				c.Nodes = policy.Allowlist{"a"}
 			}
 			if tc.name == "protected" {
 				c.Protected = []int64{220}
 			}
 			if tc.name == "no wait" {
 				c.Pools = nil
-				c.Nodes = allowlist{"a", "b"}
+				c.Nodes = policy.Allowlist{"a", "b"}
 			}
 			server, closeServer, err := newServer(config{Mode: "safe", Connections: map[string]connection{"lab": c}})
 			if err != nil {

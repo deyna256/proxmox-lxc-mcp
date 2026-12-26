@@ -18,7 +18,7 @@ import (
 // Keep VMIDs as JSON numbers until Int64 validates them. The generated
 // client's PVEInt accepts fractions and silently discards their decimals.
 func visibleContainers(ctx context.Context, t target, node string) ([]containerInfo, error) {
-	policy, err := t.gate.cfg.connection(t.name)
+	conn, err := t.gate.cfg.connection(t.name)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func visibleContainers(ctx context.Context, t target, node string) ([]containerI
 		if json.Unmarshal(row, &scope) != nil {
 			return nil, errors.New("invalid resource scope")
 		}
-		if !policy.Nodes.allows(scope.Node) || !policy.Pools.allows(scope.Pool) || node != "" && node != scope.Node {
+		if !conn.Nodes.Allows(scope.Node) || !conn.Pools.Allows(scope.Pool) || node != "" && node != scope.Node {
 			continue
 		}
 		var r struct {

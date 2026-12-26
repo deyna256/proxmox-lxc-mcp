@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -61,7 +63,7 @@ func TestTemplate(t *testing.T) {
 			var writes, prompts atomic.Int32
 			srv := templateFixture(t, tc.name, args["action"].(string), &writes, &prompts)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Pools: allowlist{"lab"}, Storages: allowlist{"local"}, Limits: limits{Memory: 1024}}
+			c := testConnection(t, srv, policy.Scope{Pools: policy.Allowlist{"lab"}, Storages: policy.Allowlist{"local"}, Limits: policy.Limits{Memory: 1024}})
 			cfg := config{Mode: "safe", Connections: map[string]connection{"lab": c}}
 			if tc.name == "list" || tc.name == "available" {
 				cfg.Mode = "readonly"

@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"errors"
 	"fmt"
 	"maps"
@@ -69,7 +71,7 @@ func validMount(mount string) bool {
 }
 
 func diskTool(ctx context.Context, t target, req *mcp.CallToolRequest, a diskArgs) (*mcp.CallToolResult, writeResult, error) {
-	if !a.valid() || applies(t.gate.cfg.DisabledTools, "lxc_disk."+a.Action) {
+	if !a.valid() || policy.Applies(t.gate.cfg.DisabledTools, "lxc_disk."+a.Action) {
 		return nil, writeResult{}, errors.New("check enabled disk action, required fields and guest path")
 	}
 	if a.Action == "list" {
@@ -110,39 +112,39 @@ type diskChange struct {
 	pool     string
 }
 
-func (op *diskChange) Plan(ctx context.Context) (changePlan, error) {
+func (op *diskChange) Plan(ctx context.Context) (policy.Plan, error) {
 	state, err := op.inspectGuest(ctx, op.args.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p, cfg, d := state.changePlan, state.current, op.args
+	p, cfg, d := state.Plan, state.current, op.args
 	if !maps.Equal(cfg.volumeSpecs, state.next.volumeSpecs) {
-		return changePlan{}, errors.New("resolve pending volume changes first")
+		return policy.Plan{}, errors.New("resolve pending volume changes first")
 	}
 	op.hostname = cfg.Hostname
 	op.pool = p.Pool
 	if d.Action == "move" || d.Action == "detach" || d.Action == "delete" {
 		if state.protected() {
-			return changePlan{}, errors.New("guest protection enabled")
+			return policy.Plan{}, errors.New("guest protection enabled")
 		}
 		if err := state.guest.refresh(ctx, op.client, nil); err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 		if state.guest.Status != "stopped" {
-			return changePlan{}, errors.New("stop the container before moving, detaching or deleting a volume")
+			return policy.Plan{}, errors.New("stop the container before moving, detaching or deleting a volume")
 		}
 	}
 	return op.planVolume(ctx, p, cfg)
 }
 
-func (op *diskChange) planVolume(ctx context.Context, p changePlan, cfg guestConfig) (changePlan, error) {
+func (op *diskChange) planVolume(ctx context.Context, p policy.Plan, cfg guestConfig) (policy.Plan, error) {
 	d := op.args
 	var effect, store string
 	var required int64
 	if d.Action == "add" {
 		for _, v := range cfg.Volumes {
 			if v.Mount == d.Mount {
-				return changePlan{}, errors.New("mount path already in use")
+				return policy.Plan{}, errors.New("mount path already in use")
 			}
 		}
 		op.slot = 0
@@ -150,7 +152,7 @@ func (op *diskChange) planVolume(ctx context.Context, p changePlan, cfg guestCon
 			op.slot++
 		}
 		if op.slot == 256 {
-			return changePlan{}, errors.New("no free mount slot")
+			return policy.Plan{}, errors.New("no free mount slot")
 		}
 		store, required = d.Storage, int64(*d.Size)<<30
 		p.After.Disks = append(p.After.Disks, *d.Size)
@@ -158,65 +160,65 @@ func (op *diskChange) planVolume(ctx context.Context, p changePlan, cfg guestCon
 	} else {
 		disks := cfg.disks()
 		index := slices.IndexFunc(disks, func(v volume) bool { return v.Key == d.Disk })
-		if index < 0 || !op.gate.cfg.Connections[op.name].Storages.allows(disks[index].Store) {
-			return changePlan{}, errors.New("select an allowed managed volume using lxc_disk list")
+		if index < 0 || !op.gate.cfg.Connections[op.name].Storages.Allows(disks[index].Store) {
+			return policy.Plan{}, errors.New("select an allowed managed volume using lxc_disk list")
 		}
 		v := disks[index]
 		op.source = v
 		unused := strings.HasPrefix(v.Key, "unused")
 		if unused != (d.Action == "delete") {
-			return changePlan{}, errors.New("only delete accepts unused volumes, and it requires one")
+			return policy.Plan{}, errors.New("only delete accepts unused volumes, and it requires one")
 		}
 		switch d.Action {
 		case "resize":
 			store, required = v.Store, (int64(*d.Size)<<30)-v.Bytes
 			if required <= 0 {
-				return changePlan{}, errors.New("new disk size must exceed the current size")
+				return policy.Plan{}, errors.New("new disk size must exceed the current size")
 			}
 			p.After.Disks[index] = *d.Size
 			effect = fmt.Sprintf("grow %s to %d GiB", v.Key, *d.Size)
 		case "move":
 			store, required = d.Destination, v.Bytes
 			if store == v.Store {
-				return changePlan{}, errors.New("choose a different target storage")
+				return policy.Plan{}, errors.New("choose a different target storage")
 			}
 			p.After.Disks = append(p.After.Disks, v.gib())
 			effect = fmt.Sprintf("move %s to %s, retain %s as unused", v.Key, store, v.ID)
 		case "detach":
 			if v.Key == "rootfs" {
-				return changePlan{}, errors.New("cannot detach rootfs")
+				return policy.Plan{}, errors.New("cannot detach rootfs")
 			}
 			effect = fmt.Sprintf("detach %s from %q, retain %s as unused", v.Key, v.Mount, v.ID)
 		case "delete":
 			if d.VolumeID != v.ID {
-				return changePlan{}, errors.New("unused volume changed, refresh lxc_disk list")
+				return policy.Plan{}, errors.New("unused volume changed, refresh lxc_disk list")
 			}
 			for key, spec := range cfg.volumeSpecs {
 				_, id, _ := volumeIdentity(spec)
 				if key != v.Key && id == v.ID {
-					return changePlan{}, errors.New("volume is still referenced")
+					return policy.Plan{}, errors.New("volume is still referenced")
 				}
 			}
 			if op.gate.cfg.Connections[op.name].Limits.Disk > 0 {
 				p.After.Disks = slices.Delete(p.After.Disks, index, index+1)
 			} else if err := op.sizeUnused(ctx, p.Node, p.VMID, []volume{v}); err != nil {
-				return changePlan{}, err
+				return policy.Plan{}, err
 			}
 			effect = fmt.Sprintf("permanently delete %s (%s)", v.Key, v.ID)
 		}
 	}
 	if d.Action == "move" || d.Action == "detach" {
 		if err := op.verifySource(ctx, p); err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 	}
 	if store != "" {
 		if err := op.checkDiskSpace(ctx, p.Node, store, required); err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 		p.Storages = append(p.Storages, store)
 	}
-	p.Steps = []step{{"lxc_disk." + d.Action, effect}}
+	p.Steps = []policy.Step{{Action: "lxc_disk." + d.Action, Effect: effect}}
 	return p, nil
 }
 
@@ -228,10 +230,10 @@ func (cfg guestConfig) disks() []volume {
 
 func (t target) visibleDisks(cfg guestConfig) []volume {
 	allowed := t.gate.cfg.Connections[t.name].Storages
-	return slices.DeleteFunc(cfg.disks(), func(v volume) bool { return !allowed.allows(v.Store) })
+	return slices.DeleteFunc(cfg.disks(), func(v volume) bool { return !allowed.Allows(v.Store) })
 }
 
-func (op *diskChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *diskChange) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	if err := op.observe(ctx, out); err != nil {
 		return err
 	}

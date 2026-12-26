@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -54,8 +56,8 @@ http:
 	scoped := cfg.forClient("reader", cfg.HTTP.Clients["reader"])
 	c := scoped.Connections["lab"]
 	if cfg.HTTP.Listen != "127.0.0.1:8080" || scoped.HTTP != nil || scoped.Mode != "safe" || len(scoped.Connections) != 1 ||
-		!slices.Equal(c.Nodes, allowlist{"a"}) || !c.Storages.deniesAll() || !c.Pools.deniesAll() ||
-		c.Limits != (limits{Memory: 1024, Disk: 10}) || !slices.Equal(c.Protected, []int64{220, 230}) ||
+		!slices.Equal(c.Nodes, policy.Allowlist{"a"}) || !c.Storages.DeniesAll() || !c.Pools.DeniesAll() ||
+		c.Limits != (policy.Limits{Memory: 1024, Disk: 10}) || !slices.Equal(c.Protected, []int64{220, 230}) ||
 		!slices.Equal(scoped.DisabledTools, []string{"lxc_delete", "lxc_power.stop"}) ||
 		!slices.Equal(scoped.ConfirmActions, []string{"lxc_create", "lxc_power.start"}) ||
 		len(cfg.Connections) != 2 || len(cfg.Connections["lab"].Nodes) != 2 {

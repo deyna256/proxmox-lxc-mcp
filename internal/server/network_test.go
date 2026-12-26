@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -65,9 +67,9 @@ func TestNetwork(t *testing.T) {
 			var writes, prompts atomic.Int32
 			srv := netFixture(t, tc.name, &writes)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Bridges: allowlist{"vmbr0", "vmbr1", "offline"}}
+			c := testConnection(t, srv, policy.Scope{Bridges: policy.Allowlist{"vmbr0", "vmbr1", "offline"}})
 			if tc.name == "empty bridges" {
-				c.Bridges = allowlist{}
+				c.Bridges = policy.Allowlist{}
 			}
 			cfg := config{Mode: "full", Connections: map[string]connection{"lab": c}}
 			if tc.name == "decline" || tc.name == "approve" || tc.name == "preview" {

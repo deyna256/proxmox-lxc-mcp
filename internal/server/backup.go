@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -91,7 +93,7 @@ func (a backupArgs) validate() error {
 }
 
 func backupTool(ctx context.Context, t target, req *mcp.CallToolRequest, a backupArgs) (*mcp.CallToolResult, backupResult, error) {
-	if applies(t.gate.cfg.DisabledTools, "lxc_backup."+a.Action) {
+	if policy.Applies(t.gate.cfg.DisabledTools, "lxc_backup."+a.Action) {
 		return nil, backupResult{}, errors.New("backup action disabled")
 	}
 	if err := a.validate(); err != nil {
@@ -177,9 +179,9 @@ func (t target) listBackups(ctx context.Context, a backupArgs) (backupResult, er
 	if err != nil {
 		return backupResult{}, err
 	}
-	policy := t.gate.cfg.Connections[t.name]
+	conn := t.gate.cfg.Connections[t.name]
 	allowed := map[int64]bool{}
-	if id == 0 && (policy.Pools != nil || policy.Nodes != nil) {
+	if id == 0 && (conn.Pools != nil || conn.Nodes != nil) {
 		guests, err := visibleContainers(ctx, t, "")
 		if err != nil {
 			return backupResult{}, err
@@ -195,7 +197,7 @@ func (t target) listBackups(ctx context.Context, a backupArgs) (backupResult, er
 			return backupResult{}, err
 		}
 		for _, v := range rows {
-			if id == v.VMID || id == 0 && (policy.Pools == nil && policy.Nodes == nil || allowed[v.VMID]) {
+			if id == v.VMID || id == 0 && (conn.Pools == nil && conn.Nodes == nil || allowed[v.VMID]) {
 				items = append(items, v)
 			}
 		}

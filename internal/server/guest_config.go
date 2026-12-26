@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 )
 
@@ -175,8 +177,8 @@ func (cfg guestConfig) withVolumes(fields map[string]json.RawMessage) (guestConf
 	return cfg, nil
 }
 
-func (cfg guestConfig) allocation(nodeCores int) allocation {
-	a := allocation{Cores: cfg.Cores, Memory: cfg.Memory, Swap: cfg.Swap, Privileged: !cfg.Unprivileged.Bool()}
+func (cfg guestConfig) allocation(nodeCores int) policy.Allocation {
+	a := policy.Allocation{Cores: cfg.Cores, Memory: cfg.Memory, Swap: cfg.Swap, Privileged: !cfg.Unprivileged.Bool()}
 	if a.Cores == 0 {
 		a.Cores = nodeCores
 	}

@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 )
 
-func (op *diskChange) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *diskChange) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	d, id := op.args, strconv.FormatInt(p.VMID, 10)
 	api := nodes.New(op.client)
 	params := nodes.UpdateLxcConfigParams{Digest: &p.Digest}
@@ -75,7 +77,7 @@ type storedVolume struct {
 }
 
 func (t target) storageVolumes(ctx context.Context, node string, id int64, store string) (map[string]storedVolume, error) {
-	if !t.gate.cfg.Connections[t.name].Storages.allows(store) {
+	if !t.gate.cfg.Connections[t.name].Storages.Allows(store) {
 		return nil, errors.New("storage outside allowed scope")
 	}
 	rows, err := nodes.New(t.client).ListStorageContent(ctx, node, store, &nodes.ListStorageContentParams{Vmid: &id})
@@ -105,7 +107,7 @@ func (t target) storageVolumes(ctx context.Context, node string, id int64, store
 	return sizes, nil
 }
 
-func (op *diskChange) verifySource(ctx context.Context, p changePlan) error {
+func (op *diskChange) verifySource(ctx context.Context, p policy.Plan) error {
 	sizes, err := op.storageVolumes(ctx, p.Node, p.VMID, op.source.Store)
 	if err != nil || sizes[op.source.ID].bytes != op.source.Bytes {
 		return errors.New("cannot verify original volume and size in storage")

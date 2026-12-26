@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"golang.org/x/crypto/ssh"
 )
 
@@ -142,20 +144,20 @@ func choose(field, want string, items []string) (string, error) {
 	return "", fmt.Errorf("select an eligible %s using cluster_info", field)
 }
 
-func (op *creation) Plan(ctx context.Context) (changePlan, error) {
+func (op *creation) Plan(ctx context.Context) (policy.Plan, error) {
 	c := op.gate.cfg.Connections[op.name]
 	r, err := op.args.resolve(op.gate.cfg, c)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	info, err := discover(ctx, op.client, c, r.Node)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	if r.Pool != "" || len(info.Pools) > 0 || c.Pools != nil {
 		r.Pool, err = choose("pool", r.Pool, info.Pools)
 		if err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 	}
 	if r.Template != "" {
@@ -164,21 +166,21 @@ func (op *creation) Plan(ctx context.Context) (changePlan, error) {
 	auto := value(op.args.AutoDownload, value(c.AutoDownload, true))
 	place, err := op.place(ctx, info.Nodes, r, auto)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	n := place.node
 	r.Node, r.TemplateStorage = n.Name, place.store
 	r.Storage, err = choose("storage", r.Storage, place.roots)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	nets, bridges, err := resolveNetworks(op.args.Networks, n.Bridges)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	id, err := op.freeID(ctx, op.args.VMID)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	op.settings, op.network = r, nets
 	image := place.image
@@ -190,21 +192,21 @@ func (op *creation) Plan(ctx context.Context) (changePlan, error) {
 		}
 		image, err = op.catalogueImage(ctx, n, r.TemplateStorage, r.OS, reserve)
 		if err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 	}
 	op.image = image
-	plan := changePlan{
+	plan := policy.Plan{
 		Node: n.Name, VMID: id, Pool: r.Pool, Digest: place.digest, Storages: []string{r.Storage, r.TemplateStorage}, Bridges: bridges,
-		After: allocation{Cores: r.Cores, Memory: r.Memory, Swap: *r.Swap, Disks: []int{r.Disk}, Privileged: !*r.Unprivileged},
+		After: policy.Allocation{Cores: r.Cores, Memory: r.Memory, Swap: *r.Swap, Disks: []int{r.Disk}, Privileged: !*r.Unprivileged},
 	}
 	if download {
-		plan.Steps = append(plan.Steps, step{"lxc_template.download", "download " + image + " from the Proxmox catalogue"})
+		plan.Steps = append(plan.Steps, policy.Step{Action: "lxc_template.download", Effect: "download " + image + " from the Proxmox catalogue"})
 	}
 	effect := fmt.Sprintf("create %s from %s with %d cores, %d MiB memory, %d MiB swap, %d GiB on %s, pool %q, networks %v, unprivileged=%t, onboot=%t, %d SSH keys", op.args.Hostname, image, r.Cores, r.Memory, *r.Swap, r.Disk, r.Storage, r.Pool, nets, *r.Unprivileged, *r.Onboot, len(op.args.Keys))
-	plan.Steps = append(plan.Steps, step{"lxc_create", effect})
+	plan.Steps = append(plan.Steps, policy.Step{Action: "lxc_create", Effect: effect})
 	if *r.Start {
-		plan.Steps = append(plan.Steps, step{"lxc_power.start", "start the new container"})
+		plan.Steps = append(plan.Steps, policy.Step{Action: "lxc_power.start", Effect: "start the new container"})
 	}
 	return plan, nil
 }

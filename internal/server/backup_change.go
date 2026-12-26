@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 )
 
@@ -35,30 +37,30 @@ func (cfg guestConfig) excludedVolumes() []string {
 	return excluded
 }
 
-func (op *backupChange) planCreate(ctx context.Context) (changePlan, error) {
+func (op *backupChange) planCreate(ctx context.Context) (policy.Plan, error) {
 	a := op.args
 	state, err := op.inspectGuest(ctx, a.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p := state.changePlan
+	p := state.Plan
 	if err := state.guest.refresh(ctx, op.client, nil); err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	p.UID, p.Previous = state.guest.uid, state.guest.Status
 	n, err := op.storageNode(ctx, p.Node, a.Storage, "backup")
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	if state.guest.Status != "stopped" {
 		feature, err := nodes.New(op.client).ListLxcFeature(ctx, p.Node, strconv.FormatInt(p.VMID, 10), &nodes.ListLxcFeatureParams{Feature: "snapshot"})
 		if err != nil || !feature.HasFeature.Bool() {
-			return changePlan{}, errors.New("snapshot backup unavailable, stop the container first")
+			return policy.Plan{}, errors.New("snapshot backup unavailable, stop the container first")
 		}
 	}
 	op.before, err = op.archives(ctx, n.Name, a.Storage)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	op.excluded = state.current.excludedVolumes()
 	effect := "back up to " + a.Storage + " using snapshot mode and zstd, keep existing backups"
@@ -66,11 +68,11 @@ func (op *backupChange) planCreate(ctx context.Context) (changePlan, error) {
 		effect += ", excluded: " + strings.Join(op.excluded, ", ")
 	}
 	p.Storages = append(p.Storages, a.Storage)
-	p.Steps = []step{{"lxc_backup.create", effect}}
+	p.Steps = []policy.Step{{Action: "lxc_backup.create", Effect: effect}}
 	return p, nil
 }
 
-func (op *backupChange) Plan(ctx context.Context) (changePlan, error) {
+func (op *backupChange) Plan(ctx context.Context) (policy.Plan, error) {
 	a := op.args
 	if a.Action == "create" {
 		return op.planCreate(ctx)
@@ -78,51 +80,51 @@ func (op *backupChange) Plan(ctx context.Context) (changePlan, error) {
 	store, _, _ := strings.Cut(a.Backup, ":")
 	n, err := op.storageNode(ctx, a.Node, store, "backup")
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	rows, err := op.archives(ctx, n.Name, store)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	i := slices.IndexFunc(rows, func(v backupInfo) bool { return v.Backup == a.Backup })
 	if i < 0 {
-		return changePlan{}, errors.New("select an exact LXC backup from list")
+		return policy.Plan{}, errors.New("select an exact LXC backup from list")
 	}
 	item := rows[i]
-	policy := op.gate.cfg.Connections[op.name]
+	conn := op.gate.cfg.Connections[op.name]
 	var pool string
-	if policy.Pools != nil || policy.Nodes != nil {
+	if conn.Pools != nil || conn.Nodes != nil {
 		source, err := (existingArgs{ID: &item.VMID}).resolve(ctx, op.target)
 		if err != nil {
-			return changePlan{}, errors.New("select an exact LXC backup from list")
+			return policy.Plan{}, errors.New("select an exact LXC backup from list")
 		}
 		pool = source.Pool
 	}
-	p := changePlan{Node: n.Name, VMID: item.VMID, Pool: pool, Storages: []string{store}, Digest: fmt.Sprintf("%d:%d", item.Timestamp, item.Size)}
+	p := policy.Plan{Node: n.Name, VMID: item.VMID, Pool: pool, Storages: []string{store}, Digest: fmt.Sprintf("%d:%d", item.Timestamp, item.Size)}
 	if a.Action == "delete" {
 		if item.Protected {
-			return changePlan{}, errors.New("backup is protected")
+			return policy.Plan{}, errors.New("backup is protected")
 		}
 		op.before = rows
-		p.Steps = []step{{"lxc_backup.delete", "permanently delete " + a.Backup}}
+		p.Steps = []policy.Step{{Action: "lxc_backup.delete", Effect: "permanently delete " + a.Backup}}
 		return p, nil
 	}
 	return op.planRestore(ctx, n, p)
 }
 
-func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p changePlan) (changePlan, error) {
+func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p policy.Plan) (policy.Plan, error) {
 	a := op.args
-	policy := op.gate.cfg.Connections[op.name]
+	conn := op.gate.cfg.Connections[op.name]
 	var err error
 	p.Pool = a.Pool
 	if a.Overwrite {
 		state, err := op.inspectGuest(ctx, existingArgs{clusterArgs: clusterArgs{Node: n.Name}, ID: a.VMID})
 		if err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 		c, err := state.standalone(ctx, op.client)
 		if state.protected() || err != nil || c.Status != "stopped" {
-			return changePlan{}, errors.New("overwrite requires an unprotected stopped container outside HA management")
+			return policy.Plan{}, errors.New("overwrite requires an unprotected stopped container outside HA management")
 		}
 		p.VMID, p.Pool, p.UID, p.Previous, p.Overwrite = c.ID, c.Pool, c.uid, c.Status, true
 		p.Before = state.Before
@@ -132,53 +134,53 @@ func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p changePla
 	} else {
 		p.VMID, err = op.freeID(ctx, a.VMID)
 		if err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 	}
-	if slices.Contains(policy.Protected, p.VMID) || !policy.Pools.allows(p.Pool) || !policy.Storages.allows(a.Storage) {
-		return changePlan{}, errors.New("restore destination outside allowed scope")
+	if slices.Contains(conn.Protected, p.VMID) || !conn.Pools.Allows(p.Pool) || !conn.Storages.Allows(a.Storage) {
+		return policy.Plan{}, errors.New("restore destination outside allowed scope")
 	}
 	api := nodes.New(op.client)
 	if !a.Overwrite && p.Pool != "" {
-		pools, err := visiblePools(ctx, op.client, policy.Pools)
+		pools, err := visiblePools(ctx, op.client, conn.Pools)
 		if err != nil || !slices.Contains(pools, p.Pool) {
-			return changePlan{}, errors.New("select an eligible pool using cluster_info")
+			return policy.Plan{}, errors.New("select an eligible pool using cluster_info")
 		}
 	}
 	raw, err := api.ListVzdumpExtractconfig(ctx, n.Name, &nodes.ListVzdumpExtractconfigParams{Volume: a.Backup})
 	if err != nil || raw == nil {
-		return changePlan{}, errors.New("cannot inspect archive configuration")
+		return policy.Plan{}, errors.New("cannot inspect archive configuration")
 	}
 	saved, err := archiveConfig(*raw)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	if uid := property(saved.Meta, "uid"); p.UID != "" && uid != "" && p.UID != uid {
-		return changePlan{}, errors.New("archive and destination identities differ, restore to a free VMID")
+		return policy.Plan{}, errors.New("archive and destination identities differ, restore to a free VMID")
 	}
 	op.saved = saved
 	p.Digest += fmt.Sprintf(":%x", sha256.Sum256(*raw))
 	p.After = saved.allocation(n.Cores)
 	if !n.fits(p.After.Cores, p.After.Memory) {
-		return changePlan{}, errors.New("insufficient destination capacity")
+		return policy.Plan{}, errors.New("insufficient destination capacity")
 	}
 	var required int64
 	for _, v := range saved.Volumes {
 		if v.Bytes > 1<<62-required {
-			return changePlan{}, errors.New("invalid aggregate disk size")
+			return policy.Plan{}, errors.New("invalid aggregate disk size")
 		}
 		required += v.Bytes
 	}
 	if len(stores(n, "rootdir", a.Storage, required)) == 0 {
-		return changePlan{}, errors.New("select destination storage with sufficient space")
+		return policy.Plan{}, errors.New("select destination storage with sufficient space")
 	}
 	if len(saved.Bridges) > 0 {
-		if err := n.inspectBridges(ctx, api, policy.Bridges); err != nil {
-			return changePlan{}, err
+		if err := n.inspectBridges(ctx, api, conn.Bridges); err != nil {
+			return policy.Plan{}, err
 		}
 		for _, b := range saved.Bridges {
 			if !slices.Contains(n.Bridges, b) {
-				return changePlan{}, errors.New("restore bridge unavailable")
+				return policy.Plan{}, errors.New("restore bridge unavailable")
 			}
 		}
 	}
@@ -202,7 +204,7 @@ func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p changePla
 	if len(op.excluded) > 0 {
 		effect += ", no archived data for " + strings.Join(op.excluded, ", ")
 	}
-	p.Steps = []step{{"lxc_backup.restore", effect}}
+	p.Steps = []policy.Step{{Action: "lxc_backup.restore", Effect: effect}}
 	return p, nil
 }
 
@@ -250,7 +252,7 @@ func archiveConfig(raw json.RawMessage) (guestConfig, error) {
 	return cfg.withVolumes(values)
 }
 
-func (op *backupChange) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *backupChange) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	api := nodes.New(op.client)
 	id := strconv.FormatInt(p.VMID, 10)
 	a := op.args
@@ -276,7 +278,7 @@ func (op *backupChange) ApplyStep(ctx context.Context, p changePlan, _ int) (str
 	}
 }
 
-func (op *backupChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *backupChange) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	a := op.args
 	if a.Action == "restore" {
 		return op.verifyRestore(ctx, p, out)
@@ -324,7 +326,7 @@ func (op *backupChange) VerifyStep(ctx context.Context, p changePlan, _ int, out
 	return nil
 }
 
-func (op *backupChange) verifyRestore(ctx context.Context, p changePlan, out *writeResult) error {
+func (op *backupChange) verifyRestore(ctx context.Context, p policy.Plan, out *writeResult) error {
 	invalid := errors.New("cannot verify restored guest")
 	c, err := (existingArgs{clusterArgs: clusterArgs{Node: p.Node}, ID: &p.VMID}).resolve(ctx, op.target)
 	if !p.Overwrite && (errors.Is(err, errContainerUnavailable) ||
