@@ -84,6 +84,14 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	if networkTool != nil {
 		registerTool(server, clients, networkTool, changeNetworks)
 	}
+	snap, err := groupDefinition[snapshotArgs](cfg, "lxc_snapshot", snapshotActions)
+	if err != nil {
+		closeServer()
+		return nil, nil, err
+	}
+	if snap != nil {
+		registerTool(server, clients, snap, snapshotTool)
+	}
 	if writable {
 		effects := make(map[string]string, len(powerActions))
 		for action, change := range powerActions {

@@ -83,10 +83,17 @@ func (t target) configFields(ctx context.Context, node string, id int64, current
 		query = map[string]any{"current": 1}
 	}
 	raw, err := t.client.GetBytesCtx(ctx, path, query)
+	if err != nil {
+		return guestConfig{}, nil, errors.New("cannot read guest configuration")
+	}
+	return decodeConfig(raw, true)
+}
+
+func decodeConfig(raw []byte, requireDigest bool) (guestConfig, map[string]json.RawMessage, error) {
 	var response struct{ Data json.RawMessage }
 	cfg := guestConfig{networks: map[string]netFields{}, volumeSpecs: map[string]string{}, Memory: 512, Swap: 512}
 	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &response) != nil || json.Unmarshal(response.Data, &cfg) != nil || json.Unmarshal(response.Data, &fields) != nil || cfg.Digest == "" || cfg.Lock != "" {
+	if json.Unmarshal(raw, &response) != nil || json.Unmarshal(response.Data, &cfg) != nil || json.Unmarshal(response.Data, &fields) != nil || requireDigest && cfg.Digest == "" || cfg.Lock != "" {
 		return guestConfig{}, nil, errors.New("cannot establish an unlocked guest configuration")
 	}
 	for i := range 32 {
@@ -117,6 +124,10 @@ func (t target) readConfig(ctx context.Context, node string, id int64, current b
 	if err != nil {
 		return guestConfig{}, err
 	}
+	return cfg.withVolumes(fields)
+}
+
+func (cfg guestConfig) withVolumes(fields map[string]json.RawMessage) (guestConfig, error) {
 	for key, data := range fields {
 		if key != "rootfs" && !indexedSetting.MatchString(key) {
 			continue
