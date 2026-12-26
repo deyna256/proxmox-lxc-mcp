@@ -91,9 +91,10 @@ func connect(t *testing.T, cfg config) *testClient {
 	want := map[string]bool{"cluster_info": true, "lxc_list": true, "lxc_get": true, "task_get": true}
 	writable := cfg.Mode == "safe" || cfg.Mode == "full"
 	for tool, writeActions := range map[string][]string{
-		"lxc_disk":    {"add", "resize", "move", "detach", "delete"},
-		"lxc_network": {"add", "update", "remove"},
-		"lxc_power":   {"start", "shutdown", "stop", "restart"},
+		"lxc_disk":     {"add", "resize", "move", "detach", "delete"},
+		"lxc_snapshot": {"create", "rollback", "delete"},
+		"lxc_network":  {"add", "update", "remove"},
+		"lxc_power":    {"start", "shutdown", "stop", "restart"},
 	} {
 		if tool != "lxc_power" && !applies(cfg.DisabledTools, tool+".list") {
 			want[tool] = true

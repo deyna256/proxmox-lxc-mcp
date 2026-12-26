@@ -264,6 +264,25 @@ the requested result, inspect the partial result before retrying.
 | | download, delete | Image and storage. Download an official image or remove an exact local image. Return volume ID. |
 | | convert | Stopped container target. Check dependencies and report loss of normal start capability. Return template ID. |
 
+### lxc_snapshot
+
+List named snapshots with `{"action":"list","id":220}`. Results are sorted
+by name and omit the synthetic current state. Pass `next_offset` as
+`offset` for the next page. The default limit is 50, maximum 200.
+
+Create with `{"action":"create","id":220,"snapshot":"before-upgrade"}`.
+Use 2 to 40 ASCII letters, digits, underscores or hyphens, starting with
+a letter. Proxmox reserves `current` and `vzdump`.
+
+Preview rollback with
+`{"action":"rollback","id":220,"snapshot":"before-upgrade","dry_run":true}`.
+Rollback discards subsequent disk and configuration changes and leaves
+the container stopped. Stop the container first and ensure it is outside
+HA management. No extra snapshot is created. Use `delete` to remove only
+the named snapshot. Both actions require a snapshot without children and
+approval in safe mode. Avoid concurrent changes during execution. Proxmox
+does not accept an atomic digest check on snapshot writes.
+
 ## Results
 
 Declare an MCP `outputSchema` and return matching `structuredContent` with

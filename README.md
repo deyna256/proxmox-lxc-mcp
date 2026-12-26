@@ -113,6 +113,13 @@ pending interfaces. Preview enabling the firewall on one interface with
 `{"action":"update","id":220,"networks":[{"id":"net0","firewall":true}],"dry_run":true}`.
 Omitted settings are preserved. See [network operations](docs/tools.md#lxc_network).
 
+## Take a snapshot
+
+Use `lxc_snapshot` with `{"action":"create","id":220,"snapshot":"before-upgrade"}`
+on supported storage. List snapshots with `{"action":"list","id":220}`.
+[Rollback](docs/tools.md#lxc_snapshot) discards later changes and requires a
+stopped container outside HA management.
+
 ## Shut down and remove a container
 
 Preview a graceful shutdown with `lxc_power` and

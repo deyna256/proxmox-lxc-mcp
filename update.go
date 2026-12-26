@@ -97,24 +97,13 @@ func (op target) inspectGuest(ctx context.Context, a existingArgs) (guestPlan, e
 	if err != nil || current.Digest != next.Digest || current.Template.Bool() || next.Template.Bool() || c.Name != "" && current.Hostname != c.Name {
 		return guestPlan{}, errors.New("guest configuration changed, refresh lxc_get")
 	}
-	var nodeCores int
-	if current.Cores == 0 || next.Cores == 0 {
-		items, err := onlineNodes(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name], c.Node)
-		if err != nil || len(items) != 1 || items[0].Cores <= 0 {
-			return guestPlan{}, errors.New("cannot establish node CPU capacity")
-		}
-		nodeCores = items[0].Cores
+	nodeCores, err := op.nodeCores(ctx, c.Node, current.Cores == 0 || next.Cores == 0)
+	if err != nil {
+		return guestPlan{}, err
 	}
 	p := changePlan{Node: c.Node, VMID: c.ID, Pool: c.Pool, Digest: current.Digest, Before: current.allocation(nodeCores), After: next.allocation(nodeCores)}
-	for _, cfg := range []guestConfig{current, next} {
-		p.Bridges = append(p.Bridges, cfg.Bridges...)
-		for _, v := range cfg.Unused {
-			p.Storages = append(p.Storages, v.Store)
-		}
-		for _, v := range cfg.Volumes {
-			p.Storages = append(p.Storages, v.Store)
-		}
-	}
+	p.includeConfig(current)
+	p.includeConfig(next)
 	if op.gate.cfg.Connections[op.name].Limits.Disk > 0 {
 		if err := op.sizeUnused(ctx, p.Node, p.VMID, next.Unused); err != nil {
 			return guestPlan{}, err
@@ -223,4 +212,27 @@ func (t target) observeGuest(ctx context.Context, pool string, renamedTo *string
 	out.Restart = new(details.Container.Status == "running" && (len(*details.Pending) > 0 || details.OtherPending || len(details.PendingDelete) > 0))
 
 	return nil
+}
+
+func (op target) nodeCores(ctx context.Context, node string, needed bool) (int, error) {
+	var nodeCores int
+	if needed {
+		items, err := onlineNodes(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name], node)
+		if err != nil || len(items) != 1 || items[0].Cores <= 0 {
+			return 0, errors.New("cannot establish node CPU capacity")
+		}
+		nodeCores = items[0].Cores
+	}
+
+	return nodeCores, nil
+}
+
+func (p *changePlan) includeConfig(cfg guestConfig) {
+	p.Bridges = append(p.Bridges, cfg.Bridges...)
+	for _, v := range cfg.Unused {
+		p.Storages = append(p.Storages, v.Store)
+	}
+	for _, v := range cfg.Volumes {
+		p.Storages = append(p.Storages, v.Store)
+	}
 }
