@@ -64,7 +64,7 @@ func (a backupArgs) validate() error {
 	}
 	switch a.Action {
 	case "list":
-		if !target && a.Storage == "" || a.Backup != "" || a.writeOptions != (writeOptions{}) || value(a.Limit, 50) < 1 || value(a.Limit, 50) > 200 || value(a.Offset, 0) < 0 {
+		if !target && a.Storage == "" || a.Backup != "" || a.writeOptions != (writeOptions{}) {
 			return invalid
 		}
 	case "create":
@@ -109,6 +109,9 @@ func backupTool(ctx context.Context, t target, req *mcp.CallToolRequest, a backu
 	if err == nil && w.Status != "" {
 		out.Backup = op.result
 		out.Excluded = op.excluded
+		if res != nil && res.IsError {
+			return toolFailure(out)
+		}
 	}
 	return res, out, err
 }
@@ -157,6 +160,11 @@ func (t target) archives(ctx context.Context, node, store string) ([]backupInfo,
 }
 
 func (t target) listBackups(ctx context.Context, a backupArgs) (backupResult, error) {
+	offset := value(a.Offset, 0)
+	limit, valid := pageLimit(a.Limit, offset)
+	if !valid {
+		return backupResult{}, errors.New("limit must be 1 to 200 and offset must be non-negative")
+	}
 	var id int64
 	if a.ID != nil || a.Name != "" {
 		c, err := a.resolve(ctx, t)
@@ -196,7 +204,6 @@ func (t target) listBackups(ctx context.Context, a backupArgs) (backupResult, er
 		return cmp.Or(cmp.Compare(b.Timestamp, a.Timestamp), strings.Compare(a.Backup, b.Backup))
 	})
 	page := backupResult{writeResult: writeResult{Connection: t.name, Node: n.Name, ID: id, Status: "completed"}}
-	offset, limit := value(a.Offset, 0), value(a.Limit, 50)
 	page.Items, page.NextOffset = resultPage(items, offset, limit)
 	return page, nil
 }

@@ -267,7 +267,7 @@ func (op *diskChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *
 			}
 		}
 	case "resize":
-		if now.ID == source.ID && now.Bytes == int64(*d.Size)<<30 {
+		if now.ID == source.ID && now.sameMount(source) && now.Bytes == int64(*d.Size)<<30 {
 			return nil
 		}
 	case "detach":
@@ -275,7 +275,7 @@ func (op *diskChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *
 			return op.verifySource(ctx, p)
 		}
 	case "move":
-		if now.Store == d.Destination && now.Mount == source.Mount && now.Bytes == source.Bytes && retained {
+		if now.Store == d.Destination && now.sameMount(source) && now.Bytes == source.Bytes && retained {
 			return op.verifySource(ctx, p)
 		}
 	case "delete":

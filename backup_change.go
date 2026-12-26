@@ -25,7 +25,7 @@ type backupChange struct {
 func (cfg guestConfig) excludedVolumes() []string {
 	var excluded []string
 	for _, v := range cfg.Volumes {
-		if v.Key != "rootfs" && property(cfg.volumeSpecs[v.Key], "backup") != "1" {
+		if v.Key != "rootfs" && !v.backup {
 			excluded = append(excluded, v.Key)
 		}
 	}
@@ -327,6 +327,10 @@ func (op *backupChange) VerifyStep(ctx context.Context, p changePlan, _ int, out
 func (op *backupChange) verifyRestore(ctx context.Context, p changePlan, out *writeResult) error {
 	invalid := errors.New("cannot verify restored guest")
 	c, err := (existingArgs{clusterArgs: clusterArgs{Node: p.Node}, ID: &p.VMID}).resolve(ctx, op.target)
+	if !p.Overwrite && (errors.Is(err, errContainerUnavailable) ||
+		err == nil && !c.template && c.Name == op.saved.Hostname && c.Pool == "" && p.Pool != "") {
+		return errAwaitInventory
+	}
 	if err != nil || c.template || c.Pool != p.Pool || c.refresh(ctx, op.client, nil) != nil || c.Name != op.saved.Hostname || c.Status != "stopped" || p.UID != "" && c.uid != p.UID || !p.Overwrite && c.uid != "" && c.uid == property(op.saved.Meta, "uid") {
 		return invalid
 	}
@@ -357,7 +361,7 @@ func (op *backupChange) matchesArchive(cfg guestConfig) bool {
 	}
 	for i, v := range cfg.Volumes {
 		old := s.Volumes[i]
-		if v.Store != op.args.Storage || v.Key != old.Key || v.Mount != old.Mount || v.Bytes != old.Bytes {
+		if v.Store != op.args.Storage || !v.sameMount(old) || v.Bytes != old.Bytes {
 			return false
 		}
 	}

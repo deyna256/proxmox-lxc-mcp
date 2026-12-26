@@ -173,6 +173,11 @@ func groupDefinition[T any](cfg config, tool string, descriptions map[string]str
 	return &mcp.Tool{Name: tool, Description: "Choose an action. " + strings.Join(effects, ", ") + ".", InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: new(destructive)}}, nil
 }
 
+func pageLimit(requested *int, offset int) (int, bool) {
+	limit := value(requested, 50)
+	return limit, limit >= 1 && limit <= 200 && offset >= 0
+}
+
 // Callers validate offset and limit before fetching the inventory.
 func resultPage[T any](items []T, offset, limit int) (*[]T, int) {
 	items = items[min(offset, len(items)):]

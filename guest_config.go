@@ -29,11 +29,12 @@ type guestConfig struct {
 }
 
 type volume struct {
-	ID    string `json:"volume_id,omitempty"`
-	Key   string `json:"disk"`
-	Store string `json:"storage"`
-	Mount string `json:"mount_path,omitempty"`
-	Bytes int64  `json:"size_bytes,omitempty"`
+	backup, readOnly bool
+	ID               string `json:"volume_id,omitempty"`
+	Key              string `json:"disk"`
+	Store            string `json:"storage"`
+	Mount            string `json:"mount_path,omitempty"`
+	Bytes            int64  `json:"size_bytes,omitempty"`
 }
 
 var indexedSetting = regexp.MustCompile(`^(mp|net|dev|unused)[0-9]+$`)
@@ -70,7 +71,14 @@ func parseVolume(key, spec string) (volume, error) {
 	if !strings.HasPrefix(mount, "/") {
 		return volume{}, invalid
 	}
-	return volume{ID: id, Key: key, Store: store, Mount: mount, Bytes: int64(bytes)}, nil
+	return volume{
+		ID: id, Key: key, Store: store, Mount: mount, Bytes: int64(bytes),
+		backup: property(spec, "backup") == "1", readOnly: property(spec, "ro") == "1",
+	}, nil
+}
+
+func (v volume) sameMount(other volume) bool {
+	return v.Key == other.Key && v.Mount == other.Mount && v.backup == other.backup && v.readOnly == other.readOnly
 }
 
 func (t target) guestConfig(ctx context.Context, node string, id int64) (guestConfig, error) {

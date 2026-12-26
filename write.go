@@ -151,7 +151,8 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 		return deny(plan, err)
 	}
 	if opts.DryRun {
-		result := writeResult{TargetNode: plan.Destination, Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Status: "preview", Steps: plan.Steps, Approval: checked.required}
+		result := plan.result(t.name)
+		result.Status, result.Approval = "preview", checked.required
 		return nil, result, g.record(t.name, plan, 0, "preview", "")
 	}
 	if checked.required {
@@ -175,6 +176,13 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 	return t.submit(ctx, op, fresh, opts.Wait == nil || *opts.Wait)
 }
 
+func (p changePlan) result(connection string) writeResult {
+	return writeResult{
+		Connection: connection, Node: p.Node, TargetNode: p.Destination, ID: p.VMID,
+		Image: p.Image, Previous: p.Previous, Steps: p.Steps,
+	}
+}
+
 // Recheck policy after potentially blocking audit I/O and before each step.
 func (t target) beforeStep(ctx context.Context, checked checkedPlan, number int) error {
 	if err := t.gate.record(t.name, checked.plan, number, "authorized", ""); err != nil {
@@ -189,7 +197,7 @@ func (t target) beforeStep(ctx context.Context, checked checkedPlan, number int)
 
 func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wait bool) (*mcp.CallToolResult, writeResult, error) {
 	plan := checked.plan
-	out := writeResult{TargetNode: plan.Destination, Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Steps: plan.Steps}
+	out := plan.result(t.name)
 	for _, s := range plan.Steps {
 		out.RemainingSteps = append(out.RemainingSteps, s.Action)
 	}
