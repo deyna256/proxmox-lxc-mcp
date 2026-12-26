@@ -2,7 +2,7 @@
 
 A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox VE.
 
-**Status** — The development build defaults to read-only access over stdio.
+The server defaults to read-only access over stdio.
 For multiple clients, configure [Streamable HTTP](docs/architecture.md#transports-and-identity)
 with separate bearer tokens and permissions.
 Use `cluster_info` to discover resources, `lxc_list` to find containers,
@@ -11,7 +11,42 @@ check a Proxmox task. Use `lxc_disk` to list volumes. Safe and full modes
 also support creation, cloning, settings changes, disk and network management, power operations,
 snapshots, backups, templates, migration and deletion of stopped containers.
 
-## Run locally
+## Install
+
+Target Proxmox VE 9.x. Live checks covered 9.3.1 on a single node with
+directory storage. See [tested limits](docs/verification.md#tested-scope)
+before using other storage backends or cross-node operations.
+
+[GitHub releases](https://github.com/deyna256/proxmox-lxc-mcp/releases)
+provide Linux and macOS (darwin) tarballs and Windows zip files for amd64
+and arm64. For example, after v0.1.0 is published, run in a new directory
+on Linux amd64 with GNU coreutils.
+
+```sh
+set -eu
+base=https://github.com/deyna256/proxmox-lxc-mcp/releases/download/v0.1.0
+archive=proxmox-lxc-mcp_0.1.0_linux_amd64.tar.gz
+curl -fsSLO "$base/$archive"
+curl -fsSLO "$base/checksums.txt"
+sha256sum --check --ignore-missing checksums.txt
+tar -xzf "$archive"
+./proxmox-lxc-mcp version
+```
+
+Expect `proxmox-lxc-mcp 0.1.0`. Use the extracted executable in place of
+`./bin/proxmox-lxc-mcp` below. For Docker on Linux amd64, pass the two
+environment variables described below from your MCP client and keep stdin
+open without a terminal.
+
+```sh
+docker run --rm -i -e PROXMOX_URL -e PROXMOX_TOKEN ghcr.io/deyna256/proxmox-lxc-mcp:v0.1.0
+```
+
+The image runs as UID 65532. For file configuration, mount the config and
+any private CA read-only at paths readable by that user and append
+`serve --config /config.yaml` with the mounted config path.
+
+## Build from source
 
 With Go 1.27.5 or later, build the executable and check its version.
 
