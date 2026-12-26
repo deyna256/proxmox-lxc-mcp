@@ -4,6 +4,116 @@ Start with the [read-only quick start](../README.md#quick-start).
 The commands below assume the executable is in the current directory.
 For a source build, use `./bin/proxmox-lxc-mcp` instead.
 
+## Installation options
+
+[Release archives](https://github.com/deyna256/proxmox-lxc-mcp/releases/tag/v0.1.0)
+cover Linux, macOS and Windows on amd64 and arm64.
+
+### Go install
+
+With Go 1.27.5 or later, install the tagged module from any directory.
+
+```sh
+go install github.com/deyna256/proxmox-lxc-mcp@v0.1.0
+```
+
+Use the executable in `GOBIN` (normally `$HOME/go/bin` when unset with
+the default GOPATH). Go builds report `dev` because the release pipeline
+sets the version at link time. Use `go version -m` with the executable
+path to check the module version. Substitute the installed path for
+`./proxmox-lxc-mcp` below. Continue with [read access](#check-read-access).
+
+### Release binary
+
+Run in a new directory on Linux amd64 with Bash and GNU coreutils.
+Keep the executable here so your editor can find it after registration.
+
+```bash
+base=https://github.com/deyna256/proxmox-lxc-mcp/releases/download/v0.1.0
+archive=proxmox-lxc-mcp_0.1.0_linux_amd64.tar.gz
+curl -fsSLO --retry 3 "$base/$archive" &&
+curl -fsSLO --retry 3 "$base/checksums.txt" &&
+sha256sum --check --ignore-missing checksums.txt &&
+tar -xzf "$archive" &&
+./proxmox-lxc-mcp version
+```
+
+Expect `proxmox-lxc-mcp 0.1.0`.
+
+### Check read access
+
+Use a read-only API token with `VM.Audit` on your containers and access to
+at least one online node. Replace the URL and enter the full token as
+`user@realm!tokenid=secret` at the hidden prompt. For a private CA outside
+your system trust store, use a [configuration file](#connect-to-proxmox)
+with `ca_file`. Append `--config /absolute/path/config.yaml` to `doctor` and `init`.
+
+```bash
+export PROXMOX_URL='https://pve.example.org:8006'
+read -rsp 'Proxmox API token: ' PROXMOX_TOKEN
+echo
+export PROXMOX_TOKEN
+./proxmox-lxc-mcp doctor
+```
+
+Look for `TLS and authentication OK` and your node name. Missing write
+grants are expected. The check uses only GET requests.
+
+### Register VS Code or Cursor
+
+First [install a binary](#installation-options) and [check read access](#check-read-access).
+Run the following command from the binary directory in the same shell.
+
+```bash
+./proxmox-lxc-mcp init
+```
+
+Review the proposed VS Code or Cursor entry. Type `yes` to save it.
+The entry references environment variables. Fully quit and reopen your
+editor from the same shell so it inherits them. Supply them again in
+future sessions. For another stdio client, use the absolute path to the
+binary as its command and pass both variables in its environment.
+If using a configuration file, include the arguments
+`serve --config /absolute/path/config.yaml` and supply the variables it references.
+
+### Docker
+
+For Docker on Linux amd64, pass the two variables from your MCP client
+and keep stdin open without a terminal.
+
+```sh
+docker run --rm -i -e PROXMOX_URL -e PROXMOX_TOKEN ghcr.io/deyna256/proxmox-lxc-mcp:v0.1.0
+```
+
+The image runs as UID 65532. Mount any configuration and CA files
+read-only at paths readable by that user and append `serve --config /config.yaml`
+for a configuration mounted at `/config.yaml`.
+
+### Docker with a private CA
+
+Use the [YAML configuration](#connect-to-proxmox) with `ca_file: /ca.pem`.
+In the [Codex example](../README.md#quick-start), replace `args` with
+the following array. Substitute absolute host paths readable by UID 65532.
+The YAML supplies the URL and references `PROXMOX_TOKEN`.
+
+```toml
+args = [
+  "run", "--rm", "-i", "-e", "PROXMOX_TOKEN",
+  "-v", "/absolute/path/config.yaml:/config.yaml:ro",
+  "-v", "/absolute/path/ca.pem:/ca.pem:ro",
+  "ghcr.io/deyna256/proxmox-lxc-mcp:v0.1.0", "serve", "--config", "/config.yaml"
+]
+```
+
+### Build from source
+
+To build from source with Go 1.27.5 or later, run from the repository root.
+
+```sh
+go build -o bin/proxmox-lxc-mcp .
+./bin/proxmox-lxc-mcp version
+```
+
 ## Connect to Proxmox
 
 For one connection, set `PROXMOX_URL` to an HTTPS origin such as
