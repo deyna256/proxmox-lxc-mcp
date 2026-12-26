@@ -76,6 +76,14 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	if disk != nil {
 		registerTool(server, clients, disk, diskTool)
 	}
+	networkTool, err := groupDefinition[networkArgs](cfg, "lxc_network", networkActions)
+	if err != nil {
+		closeServer()
+		return nil, nil, err
+	}
+	if networkTool != nil {
+		registerTool(server, clients, networkTool, changeNetworks)
+	}
 	if writable {
 		effects := make(map[string]string, len(powerActions))
 		for action, change := range powerActions {

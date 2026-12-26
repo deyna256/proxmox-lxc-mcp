@@ -17,6 +17,7 @@ import (
 // Raw config retains indexed fields such as mp0 and net1 which the generated
 // response struct does not capture. Never return the raw values to the client.
 type guestConfig struct {
+	networks                                   map[string]netFields
 	Unused                                     []volume
 	volumeSpecs                                map[string]string
 	Digest, Hostname, Lock, Description, Tags  string
@@ -75,7 +76,7 @@ func (t target) guestConfig(ctx context.Context, node string, id int64) (guestCo
 	return t.readConfig(ctx, node, id, true)
 }
 
-func (t target) readConfig(ctx context.Context, node string, id int64, current bool) (guestConfig, error) {
+func (t target) configFields(ctx context.Context, node string, id int64, current bool) (guestConfig, map[string]json.RawMessage, error) {
 	path := fmt.Sprintf("/nodes/%s/lxc/%d/config", url.PathEscape(node), id)
 	var query map[string]any
 	if current {
@@ -83,10 +84,38 @@ func (t target) readConfig(ctx context.Context, node string, id int64, current b
 	}
 	raw, err := t.client.GetBytesCtx(ctx, path, query)
 	var response struct{ Data json.RawMessage }
-	cfg := guestConfig{volumeSpecs: map[string]string{}, Memory: 512, Swap: 512}
+	cfg := guestConfig{networks: map[string]netFields{}, volumeSpecs: map[string]string{}, Memory: 512, Swap: 512}
 	var fields map[string]json.RawMessage
 	if err != nil || json.Unmarshal(raw, &response) != nil || json.Unmarshal(response.Data, &cfg) != nil || json.Unmarshal(response.Data, &fields) != nil || cfg.Digest == "" || cfg.Lock != "" {
-		return guestConfig{}, errors.New("cannot establish an unlocked guest configuration")
+		return guestConfig{}, nil, errors.New("cannot establish an unlocked guest configuration")
+	}
+	for i := range 32 {
+		key := "net" + strconv.Itoa(i)
+		data, ok := fields[key]
+		if !ok {
+			continue
+		}
+		var spec string
+		if json.Unmarshal(data, &spec) != nil {
+			return guestConfig{}, nil, errors.New("invalid interface configuration")
+		}
+		props, err := netProperties(spec)
+		if err != nil {
+			return guestConfig{}, nil, err
+		}
+		cfg.networks[key] = props
+		if bridge := props["bridge"]; bridge != "" {
+			cfg.Bridges = append(cfg.Bridges, bridge)
+		}
+		delete(fields, key)
+	}
+	return cfg, fields, nil
+}
+
+func (t target) readConfig(ctx context.Context, node string, id int64, current bool) (guestConfig, error) {
+	cfg, fields, err := t.configFields(ctx, node, id, current)
+	if err != nil {
+		return guestConfig{}, err
 	}
 	for key, data := range fields {
 		if key != "rootfs" && !indexedSetting.MatchString(key) {
@@ -98,10 +127,7 @@ func (t target) readConfig(ctx context.Context, node string, id int64, current b
 		}
 		switch {
 		case strings.HasPrefix(key, "net"):
-			bridge := property(spec, "bridge")
-			if bridge != "" {
-				cfg.Bridges = append(cfg.Bridges, bridge)
-			}
+			return guestConfig{}, errors.New("unsupported interface index")
 		case strings.HasPrefix(key, "unused"):
 			store, id, err := volumeIdentity(spec)
 			if err != nil {

@@ -258,9 +258,9 @@ func checkCreateForm(t *testing.T, r *http.Request, image string, local bool) {
 	if err := r.ParseForm(); err != nil {
 		t.Error(err)
 	}
-	want := map[string]string{"vmid": "220", "hostname": "demo", "pool": "lab", "ostemplate": image, "rootfs": "ssd:8", "cores": "2", "memory": "2048", "net0": "name=eth0,bridge=vmbr0,ip=dhcp"}
+	want := map[string]string{"vmid": "220", "hostname": "demo", "pool": "lab", "ostemplate": image, "rootfs": "ssd:8", "cores": "2", "memory": "2048", "net0": "bridge=vmbr0,ip=dhcp,name=eth0"}
 	if local {
-		want["net0"] = "name=eth0,bridge=vmbr0,ip=192.0.2.10/24"
+		want["net0"] = "bridge=vmbr0,ip=192.0.2.10/24,name=eth0"
 		want["ssh-public-keys"] = testPublicKey
 	}
 	for k, v := range want {
