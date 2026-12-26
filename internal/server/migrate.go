@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -38,33 +40,33 @@ type migration struct {
 	current, next guestConfig
 }
 
-func (op *migration) Plan(ctx context.Context) (changePlan, error) {
+func (op *migration) Plan(ctx context.Context) (policy.Plan, error) {
 	a := op.args
 	c := op.gate.cfg.Connections[op.name]
-	if a.TargetNode == "" || !c.Nodes.allows(a.TargetNode) {
-		return changePlan{}, errors.New("select an allowed target node")
+	if a.TargetNode == "" || !c.Nodes.Allows(a.TargetNode) {
+		return policy.Plan{}, errors.New("select an allowed target node")
 	}
 	state, err := op.inspectGuest(ctx, a.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p := state.changePlan
+	p := state.Plan
 	if p.Node == a.TargetNode {
-		return changePlan{}, errors.New("select a different node in the same cluster")
+		return policy.Plan{}, errors.New("select a different node in the same cluster")
 	}
 	guest, err := state.standalone(ctx, op.client)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	running := guest.Status == "running"
 	if !running && guest.Status != "stopped" || running && !a.Restart {
-		return changePlan{}, errors.New("stop the guest first or allow downtime with restart=true for a running guest")
+		return policy.Plan{}, errors.New("stop the guest first or allow downtime with restart=true for a running guest")
 	}
 	p.UID, p.Previous, p.Destination = guest.uid, guest.Status, a.TargetNode
 	api := nodes.New(op.client)
 	ns, err := onlineNodes(ctx, api, c, "")
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	source, dest := nodeInfo{}, nodeInfo{}
 	for _, n := range ns {
@@ -76,11 +78,11 @@ func (op *migration) Plan(ctx context.Context) (changePlan, error) {
 		}
 	}
 	if source.Name == "" || dest.Name == "" {
-		return changePlan{}, errors.New("both nodes must be online in this cluster")
+		return policy.Plan{}, errors.New("both nodes must be online in this cluster")
 	}
 	allowed, err := api.ListLxcMigrate(ctx, p.Node, strconv.FormatInt(p.VMID, 10), &nodes.ListLxcMigrateParams{Target: &p.Destination})
 	if err != nil || !slices.Contains(allowed.AllowedNodes, p.Destination) || allowed.Running.Bool() != running || len(allowed.DependentHaResources) > 0 {
-		return changePlan{}, errors.New("Proxmox did not confirm the requested migration")
+		return policy.Plan{}, errors.New("Proxmox did not confirm the requested migration")
 	}
 	if state.next.Cores == 0 {
 		p.After.Cores = dest.Cores
@@ -88,31 +90,31 @@ func (op *migration) Plan(ctx context.Context) (changePlan, error) {
 	if !running {
 		current := state.current.allocation(dest.Cores)
 		if !dest.fits(current.Cores, current.Memory) || c.Limits.Cores > 0 && current.Cores > c.Limits.Cores || c.Limits.Memory > 0 && current.Memory > c.Limits.Memory {
-			return changePlan{}, errors.New("effective settings exceed destination capacity or limits")
+			return policy.Plan{}, errors.New("effective settings exceed destination capacity or limits")
 		}
 	}
 	if !dest.fits(p.After.Cores, p.After.Memory) {
-		return changePlan{}, errors.New("insufficient destination CPU or memory")
+		return policy.Plan{}, errors.New("insufficient destination CPU or memory")
 	}
 	if len(p.Bridges) > 0 {
 		if err := dest.inspectBridges(ctx, api, c.Bridges); err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 		for _, bridge := range p.Bridges {
 			if !slices.Contains(dest.Bridges, bridge) {
-				return changePlan{}, errors.New("guest bridge unavailable on destination")
+				return policy.Plan{}, errors.New("guest bridge unavailable on destination")
 			}
 		}
 	}
 	for _, n := range []*nodeInfo{&source, &dest} {
 		if err := n.inspectStorage(ctx, api, c.Storages); err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 	}
 	op.current, op.next = state.current, state.next
 	mapping, err := op.planStorage(ctx, &p, source, dest)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	op.mapping = mapping
 	effect := fmt.Sprintf("migrate %q from %s to %s", guest.Name, p.Node, p.Destination)
@@ -129,7 +131,7 @@ func (op *migration) Plan(ctx context.Context) (changePlan, error) {
 	} else {
 		effect += ", leave stopped"
 	}
-	p.Steps = []step{{"lxc_migrate", effect}}
+	p.Steps = []policy.Step{{Action: "lxc_migrate", Effect: effect}}
 	return p, nil
 }
 
@@ -161,7 +163,7 @@ func rootStorage(n nodeInfo, name string) (storageInfo, error) {
 	return storageInfo{}, errors.New("guest storage unavailable or incompatible")
 }
 
-func (op *migration) migrationVolumes(ctx context.Context, p changePlan, source nodeInfo) (map[string]volume, map[string]bool, error) {
+func (op *migration) migrationVolumes(ctx context.Context, p policy.Plan, source nodeInfo) (map[string]volume, map[string]bool, error) {
 	tree, err := op.snapshots(ctx, p.Node, p.VMID)
 	if err != nil || tree.digest != p.Digest || tree.running != (p.Previous == "running") {
 		return nil, nil, errors.New("cannot establish current snapshots")
@@ -200,7 +202,7 @@ func (op *migration) migrationVolumes(ctx context.Context, p changePlan, source 
 	return volumes, historical, nil
 }
 
-func (op *migration) planStorage(ctx context.Context, p *changePlan, source, dest nodeInfo) (map[string]migrationStore, error) {
+func (op *migration) planStorage(ctx context.Context, p *policy.Plan, source, dest nodeInfo) (map[string]migrationStore, error) {
 	requested, err := parseStorageMap(op.args.TargetStorage)
 	if err != nil {
 		return nil, err
@@ -270,7 +272,7 @@ func (op *migration) planStorage(ctx context.Context, p *changePlan, source, des
 	return mapping, nil
 }
 
-func (op *migration) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *migration) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	params := nodes.CreateLxcMigrateParams{Target: p.Destination}
 	if p.Previous == "running" {
 		params.Restart = new(true)
@@ -289,7 +291,7 @@ func (op *migration) ApplyStep(ctx context.Context, p changePlan, _ int) (string
 	return op.taskResponse(p.Node, "vzmigrate", id, raw, err)
 }
 
-func (op *migration) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *migration) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	invalid := errors.New("cannot verify migration")
 	c, err := (existingArgs{ID: &p.VMID}).resolve(ctx, op.target)
 	if err == nil && c.Node == p.Node && c.Pool == p.Pool && !c.template {
@@ -318,7 +320,7 @@ func (op *migration) VerifyStep(ctx context.Context, p changePlan, _ int, out *w
 	return nil
 }
 
-func (op *migration) matches(ctx context.Context, p changePlan, actual, want guestConfig) bool {
+func (op *migration) matches(ctx context.Context, p policy.Plan, actual, want guestConfig) bool {
 	if err := op.sizeUnused(ctx, p.Destination, p.VMID, actual.Unused); err != nil {
 		return false
 	}

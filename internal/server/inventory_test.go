@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -41,8 +43,7 @@ func checkInventory(t *testing.T) {
 		fmt.Fprintf(w, `{"data":%s}`, raw)
 	}))
 	defer srv.Close()
-	c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv),
-		Nodes: []string{"pve"}, Storages: []string{"ssd", "down"}, Bridges: []string{"vmbr0", "eth0"}, Pools: []string{"lab"}}
+	c := testConnection(t, srv, policy.Scope{Nodes: []string{"pve"}, Storages: []string{"ssd", "down"}, Bridges: []string{"vmbr0", "eth0"}, Pools: []string{"lab"}})
 	cfg := config{Connections: map[string]connection{"lab": c, "other": c}, Presets: map[string]preset{"dev": {OS: "debian-13"}}}
 	client := connect(t, cfg)
 	for _, args := range []map[string]any{{}, {"connection": "missing"}, {"connection": "lab", "node": "hidden"}} {
@@ -98,12 +99,12 @@ func connect(t *testing.T, cfg config) *testClient {
 		"lxc_network":  {"add", "update", "remove"},
 		"lxc_power":    {"start", "shutdown", "stop", "restart"},
 	} {
-		if tool != "lxc_power" && !applies(cfg.DisabledTools, tool+".list") || tool == "lxc_template" && !applies(cfg.DisabledTools, tool+".available") {
+		if tool != "lxc_power" && !policy.Applies(cfg.DisabledTools, tool+".list") || tool == "lxc_template" && !policy.Applies(cfg.DisabledTools, tool+".available") {
 			want[tool] = true
 		}
 		if writable {
 			for _, action := range writeActions {
-				if !applies(cfg.DisabledTools, tool+"."+action) {
+				if !policy.Applies(cfg.DisabledTools, tool+"."+action) {
 					want[tool] = false
 					break
 				}
@@ -139,6 +140,11 @@ func callInfo(t *testing.T, client *testClient, args map[string]any) *mcp.CallTo
 		t.Fatal(err)
 	}
 	return result
+}
+
+func testConnection(t *testing.T, srv *httptest.Server, scope policy.Scope) connection {
+	t.Helper()
+	return connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Scope: scope}
 }
 
 func testCA(t *testing.T, srv *httptest.Server) string {

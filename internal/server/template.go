@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"errors"
 	"fmt"
 	"net/url"
@@ -50,7 +52,7 @@ type templateResult struct {
 }
 
 func templateTool(ctx context.Context, t target, req *mcp.CallToolRequest, a templateArgs) (*mcp.CallToolResult, templateResult, error) {
-	if applies(t.gate.cfg.DisabledTools, "lxc_template."+a.Action) {
+	if policy.Applies(t.gate.cfg.DisabledTools, "lxc_template."+a.Action) {
 		return nil, templateResult{}, errors.New("template action disabled")
 	}
 	if a.Action != "convert" && (a.ID != nil || a.Name != "") {
@@ -131,45 +133,45 @@ type templateChange struct {
 	image, hostname string
 }
 
-func (op *templateChange) Plan(ctx context.Context) (changePlan, error) {
+func (op *templateChange) Plan(ctx context.Context) (policy.Plan, error) {
 	a := op.args
 	if a.Action == "convert" {
 		return op.planConversion(ctx)
 	}
 	if !storageName.MatchString(a.Storage) || a.Image == "" {
-		return changePlan{}, errors.New("supply image and storage")
+		return policy.Plan{}, errors.New("supply image and storage")
 	}
 	n, err := op.storageNode(ctx, a.Node, a.Storage, "vztmpl")
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	prefix := a.Storage + ":vztmpl/"
-	p := changePlan{Node: n.Name, Storages: []string{a.Storage}}
+	p := policy.Plan{Node: n.Name, Storages: []string{a.Storage}}
 	switch a.Action {
 	case "download":
 		op.image, err = op.catalogueImage(ctx, n, a.Storage, a.Image, 0)
 		if err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 		local, err := op.localImages(ctx, n.Name, a.Storage, strings.TrimPrefix(op.image, prefix))
 		if err != nil || len(local) != 0 {
-			return changePlan{}, errors.New("cannot establish that the image is absent")
+			return policy.Plan{}, errors.New("cannot establish that the image is absent")
 		}
-		p.Steps = []step{{"lxc_template.download", "download " + op.image + " from the Proxmox catalogue"}}
+		p.Steps = []policy.Step{{Action: "lxc_template.download", Effect: "download " + op.image + " from the Proxmox catalogue"}}
 	case "delete":
 		file, ok := strings.CutPrefix(a.Image, prefix)
 		if !ok || !imageName.MatchString(file) {
-			return changePlan{}, errors.New("supply an exact local image volume ID from list")
+			return policy.Plan{}, errors.New("supply an exact local image volume ID from list")
 		}
 		local, err := op.localImages(ctx, n.Name, a.Storage, file)
 		if err != nil || !usableImage(local) || local[0].Timestamp <= 0 {
-			return changePlan{}, errors.New("cannot identify one local image")
+			return policy.Plan{}, errors.New("cannot identify one local image")
 		}
 		op.image = a.Image
 		p.Digest = local[0].identity()
-		p.Steps = []step{{"lxc_template.delete", "permanently remove " + op.image}}
+		p.Steps = []policy.Step{{Action: "lxc_template.delete", Effect: "permanently remove " + op.image}}
 	default:
-		return changePlan{}, errors.New("unknown template action")
+		return policy.Plan{}, errors.New("unknown template action")
 	}
 	p.Image = op.image
 	return p, nil
@@ -179,31 +181,31 @@ func (image templateSource) identity() string {
 	return fmt.Sprintf("%d:%d", image.Size, image.Timestamp)
 }
 
-func (op *templateChange) planConversion(ctx context.Context) (changePlan, error) {
+func (op *templateChange) planConversion(ctx context.Context) (policy.Plan, error) {
 	a := op.args
 	if a.Storage != "" || a.Image != "" {
-		return changePlan{}, errors.New("convert accepts only a guest target and write options")
+		return policy.Plan{}, errors.New("convert accepts only a guest target and write options")
 	}
 	state, err := op.inspectGuest(ctx, a.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p := state.changePlan
+	p := state.Plan
 	c, err := state.standalone(ctx, op.client)
 	if state.protected() || err != nil || c.Status != "stopped" {
-		return changePlan{}, errors.New("select an unprotected stopped container outside HA management")
+		return policy.Plan{}, errors.New("select an unprotected stopped container outside HA management")
 	}
 	tree, err := op.snapshots(ctx, c.Node, c.ID)
 	if err != nil || tree.digest != p.Digest || tree.running || len(tree.items) != 0 {
-		return changePlan{}, errors.New("conversion requires a stopped container without snapshots")
+		return policy.Plan{}, errors.New("conversion requires a stopped container without snapshots")
 	}
 	op.hostname = c.Name
 	p.Previous, p.UID = c.Status, c.uid
-	p.Steps = []step{{"lxc_template.convert", fmt.Sprintf("convert %q to a template, the guest cannot start after conversion", c.Name)}}
+	p.Steps = []policy.Step{{Action: "lxc_template.convert", Effect: fmt.Sprintf("convert %q to a template, the guest cannot start after conversion", c.Name)}}
 	return p, nil
 }
 
-func (op *templateChange) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *templateChange) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	a := op.args
 	switch a.Action {
 	case "download":
@@ -229,7 +231,7 @@ func (op *templateChange) ApplyStep(ctx context.Context, p changePlan, _ int) (s
 	}
 }
 
-func (op *templateChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *templateChange) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	a := op.args
 	if a.Action == "convert" {
 		c, err := (existingArgs{clusterArgs: clusterArgs{Node: p.Node}, ID: &p.VMID}).resolve(ctx, op.target)

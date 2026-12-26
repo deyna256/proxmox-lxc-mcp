@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -55,7 +57,7 @@ func TestSnapshot(t *testing.T) {
 			var writes, prompts atomic.Int32
 			srv := snapshotFixture(t, tc.name, &writes, &prompts)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Bridges: allowlist{"vmbr0"}, Storages: allowlist{"ssd"}, Limits: limits{Memory: 1024}}
+			c := testConnection(t, srv, policy.Scope{Bridges: policy.Allowlist{"vmbr0"}, Storages: policy.Allowlist{"ssd"}, Limits: policy.Limits{Memory: 1024}})
 			if tc.name == "retained limit" {
 				c.Limits.Disk = 10
 			}

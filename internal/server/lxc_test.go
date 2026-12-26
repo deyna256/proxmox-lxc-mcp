@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -61,7 +63,7 @@ func TestLXC(t *testing.T) {
 		fmt.Fprintf(w, `{"data":%s}`, data)
 	}))
 	defer srv.Close()
-	c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Nodes: allowlist{"a", "b"}, Pools: allowlist{"lab"}}
+	c := testConnection(t, srv, policy.Scope{Nodes: policy.Allowlist{"a", "b"}, Pools: policy.Allowlist{"lab"}})
 	client := connect(t, config{Connections: map[string]connection{"lab": c}})
 	call := func(t *testing.T, tool, args string, dst any) string {
 		t.Helper()

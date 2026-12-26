@@ -10,18 +10,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type recorder struct {
-	plan          changePlan
+	plan          policy.Plan
 	reads, writes int
 	stale, fail   bool
-	applied       changePlan
+	applied       policy.Plan
 	onRefresh     func()
 }
 
-func (r *recorder) Plan(context.Context) (changePlan, error) {
+func (r *recorder) Plan(context.Context) (policy.Plan, error) {
 	r.reads++
 	if r.reads == 2 && r.onRefresh != nil {
 		r.onRefresh()
@@ -32,7 +34,7 @@ func (r *recorder) Plan(context.Context) (changePlan, error) {
 	return r.plan, nil
 }
 
-func (r *recorder) ApplyStep(_ context.Context, p changePlan, _ int) (string, error) {
+func (r *recorder) ApplyStep(_ context.Context, p policy.Plan, _ int) (string, error) {
 	r.writes++
 	r.applied = p
 	if r.fail {
@@ -42,11 +44,11 @@ func (r *recorder) ApplyStep(_ context.Context, p changePlan, _ int) (string, er
 }
 
 func exampleChange() *recorder {
-	return &recorder{plan: changePlan{
+	return &recorder{plan: policy.Plan{
 		VMID: 220, Node: "a", Pool: "lab", Digest: "secret-digest",
-		Steps:    []step{{"lxc_update", "reduce memory from 2048 to 1024 MiB"}},
-		Before:   allocation{Cores: 2, Memory: 2048, Disks: []int{8}},
-		After:    allocation{Cores: 2, Memory: 1024, Disks: []int{8, 4}},
+		Steps:    []policy.Step{{Action: "lxc_update", Effect: "reduce memory from 2048 to 1024 MiB"}},
+		Before:   policy.Allocation{Cores: 2, Memory: 2048, Disks: []int{8}},
+		After:    policy.Allocation{Cores: 2, Memory: 1024, Disks: []int{8, 4}},
 		Storages: []string{"ssd", "data"}, Bridges: []string{"vmbr0"},
 	}}
 }
@@ -54,25 +56,25 @@ func exampleChange() *recorder {
 func TestPolicy(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		deny func(*config, *connection, *changePlan)
+		deny func(*config, *connection, *policy.Plan)
 	}{
-		{"readonly", func(c *config, _ *connection, _ *changePlan) { c.Mode = "readonly" }},
-		{"disabled", func(c *config, _ *connection, _ *changePlan) { c.DisabledTools = []string{"lxc_update"} }},
-		{"subaction", func(c *config, _ *connection, p *changePlan) {
+		{"readonly", func(c *config, _ *connection, _ *policy.Plan) { c.Mode = "readonly" }},
+		{"disabled", func(c *config, _ *connection, _ *policy.Plan) { c.DisabledTools = []string{"lxc_update"} }},
+		{"subaction", func(c *config, _ *connection, p *policy.Plan) {
 			c.DisabledTools = []string{"lxc_power.start"}
-			p.Steps = append(p.Steps, step{"lxc_power.start", "start"})
+			p.Steps = append(p.Steps, policy.Step{Action: "lxc_power.start", Effect: "start"})
 		}},
-		{"protected", func(_ *config, c *connection, _ *changePlan) { c.Protected = []int64{220} }},
-		{"node", func(_ *config, c *connection, _ *changePlan) { c.Nodes = allowlist{} }},
-		{"pool", func(_ *config, c *connection, _ *changePlan) { c.Pools = allowlist{"other"} }},
-		{"storage", func(_ *config, c *connection, _ *changePlan) { c.Storages = allowlist{"ssd"} }},
-		{"bridge", func(_ *config, c *connection, _ *changePlan) { c.Bridges = allowlist{} }},
-		{"privilege", func(_ *config, _ *connection, p *changePlan) { p.After.Privileged = true }},
-		{"cores", func(_ *config, c *connection, _ *changePlan) { c.Limits.Cores = 1 }},
-		{"memory", func(_ *config, c *connection, _ *changePlan) { c.Limits.Memory = 512 }},
-		{"disk total", func(_ *config, c *connection, _ *changePlan) { c.Limits.Disk = 11 }},
-		{"unknown disk", func(_ *config, c *connection, p *changePlan) { c.Limits.Disk = 20; p.After.Disks = nil }},
-		{"missing digest", func(_ *config, _ *connection, p *changePlan) { p.Digest = "" }},
+		{"protected", func(_ *config, c *connection, _ *policy.Plan) { c.Protected = []int64{220} }},
+		{"node", func(_ *config, c *connection, _ *policy.Plan) { c.Nodes = policy.Allowlist{} }},
+		{"pool", func(_ *config, c *connection, _ *policy.Plan) { c.Pools = policy.Allowlist{"other"} }},
+		{"storage", func(_ *config, c *connection, _ *policy.Plan) { c.Storages = policy.Allowlist{"ssd"} }},
+		{"bridge", func(_ *config, c *connection, _ *policy.Plan) { c.Bridges = policy.Allowlist{} }},
+		{"privilege", func(_ *config, _ *connection, p *policy.Plan) { p.After.Privileged = true }},
+		{"cores", func(_ *config, c *connection, _ *policy.Plan) { c.Limits.Cores = 1 }},
+		{"memory", func(_ *config, c *connection, _ *policy.Plan) { c.Limits.Memory = 512 }},
+		{"disk total", func(_ *config, c *connection, _ *policy.Plan) { c.Limits.Disk = 11 }},
+		{"unknown disk", func(_ *config, c *connection, p *policy.Plan) { c.Limits.Disk = 20; p.After.Disks = nil }},
+		{"missing digest", func(_ *config, _ *connection, p *policy.Plan) { p.Digest = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
@@ -245,7 +247,7 @@ func TestRecheckBeforeWrite(t *testing.T) {
 			op.onRefresh = func() {
 				switch change {
 				case "connection":
-					cfg.Connections["lab"] = connection{Protected: []int64{220}}
+					cfg.Connections["lab"] = connection{Scope: policy.Scope{Protected: []int64{220}}}
 				case "removed":
 					delete(cfg.Connections, "lab")
 				case "during audit":
@@ -316,11 +318,11 @@ func TestAuditFailure(t *testing.T) {
 	}
 }
 
-func (*recorder) VerifyStep(context.Context, changePlan, int, *writeResult) error { return nil }
+func (*recorder) VerifyStep(context.Context, policy.Plan, int, *writeResult) error { return nil }
 
 type twoStepChange struct{ *recorder }
 
-func (op twoStepChange) ApplyStep(_ context.Context, _ changePlan, i int) (string, error) {
+func (op twoStepChange) ApplyStep(_ context.Context, _ policy.Plan, i int) (string, error) {
 	op.writes++
 	if i == 1 {
 		return "", errors.New("submission failed")
@@ -339,7 +341,7 @@ func TestStepAudit(t *testing.T) {
 			return log.Write(b)
 		})}}
 		op := twoStepChange{exampleChange()}
-		op.plan.Steps = append(op.plan.Steps, step{"lxc_power.start", "start"})
+		op.plan.Steps = append(op.plan.Steps, policy.Step{Action: "lxc_power.start", Effect: "start"})
 		result, out, err := dst.write(t.Context(), nil, op, writeOptions{})
 		if err != nil || !result.IsError || out.Status != "partial" {
 			t.Fatalf("expected partial: %+v %v", out, err)

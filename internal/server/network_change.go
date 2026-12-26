@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -36,7 +38,7 @@ type networkChange struct {
 }
 
 func changeNetworks(ctx context.Context, t target, req *mcp.CallToolRequest, a networkArgs) (*mcp.CallToolResult, writeResult, error) {
-	if applies(t.gate.cfg.DisabledTools, "lxc_network."+a.Action) {
+	if policy.Applies(t.gate.cfg.DisabledTools, "lxc_network."+a.Action) {
 		return nil, writeResult{}, errors.New("network action disabled")
 	}
 	if a.Action != "list" {
@@ -59,18 +61,18 @@ func changeNetworks(ctx context.Context, t target, req *mcp.CallToolRequest, a n
 	return nil, out, err
 }
 
-func (op *networkChange) Plan(ctx context.Context) (changePlan, error) {
+func (op *networkChange) Plan(ctx context.Context) (policy.Plan, error) {
 	state, err := op.inspectGuest(ctx, op.args.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p := state.changePlan
+	p := state.Plan
 	op.hostname = state.current.Hostname
-	policy := op.gate.cfg.Connections[op.name]
+	conn := op.gate.cfg.Connections[op.name]
 	n := nodeInfo{Name: p.Node}
 	if op.args.Action != "remove" {
-		if err := n.inspectBridges(ctx, nodes.New(op.client), policy.Bridges); err != nil {
-			return changePlan{}, err
+		if err := n.inspectBridges(ctx, nodes.New(op.client), conn.Bridges); err != nil {
+			return policy.Plan{}, err
 		}
 	}
 	op.params = nodes.UpdateLxcConfigParams{Net: map[int]string{}, Digest: &p.Digest}
@@ -80,21 +82,21 @@ func (op *networkChange) Plan(ctx context.Context) (changePlan, error) {
 	for _, net := range op.args.Networks {
 		i, err := interfaceIndex(net.ID)
 		if err != nil || seen[net.ID] {
-			return changePlan{}, errors.New("expected unique interfaces net0 through net31")
+			return policy.Plan{}, errors.New("expected unique interfaces net0 through net31")
 		}
 		seen[net.ID] = true
 		old, exists := state.next.networks[net.ID]
 		current := state.current.networks[net.ID]
-		if exists && (!policy.Bridges.allows(current["bridge"]) || !policy.Bridges.allows(old["bridge"])) {
-			return changePlan{}, errors.New("bridge outside allowed scope")
+		if exists && (!conn.Bridges.Allows(current["bridge"]) || !conn.Bridges.Allows(old["bridge"])) {
+			return policy.Plan{}, errors.New("bridge outside allowed scope")
 		}
 		needsExisting := op.args.Action != "add"
 		if exists != needsExisting || (current != nil) != needsExisting {
-			return changePlan{}, errors.New("interface missing, already present or awaiting addition or removal")
+			return policy.Plan{}, errors.New("interface missing, already present or awaiting addition or removal")
 		}
 		if op.args.Action == "remove" {
 			if net != (network{ID: net.ID}) {
-				return changePlan{}, errors.New("remove accepts only interface IDs")
+				return policy.Plan{}, errors.New("remove accepts only interface IDs")
 			}
 			remove = append(remove, net.ID)
 			delete(op.expected, net.ID)
@@ -103,11 +105,11 @@ func (op *networkChange) Plan(ctx context.Context) (changePlan, error) {
 		}
 		fields, parts, err := net.merge(i, old)
 		if err != nil {
-			return changePlan{}, err
+			return policy.Plan{}, err
 		}
 		bridge := fields["bridge"]
 		if !slices.Contains(n.Bridges, bridge) {
-			return changePlan{}, errors.New("select an active allowed bridge")
+			return policy.Plan{}, errors.New("select an active allowed bridge")
 		}
 		p.Bridges = append(p.Bridges, bridge)
 		op.params.Net[i] = fields.encode()
@@ -116,11 +118,11 @@ func (op *networkChange) Plan(ctx context.Context) (changePlan, error) {
 			// Show any pending settings this update would carry forward without exposing raw options.
 			pending, err := fields.network(net.ID)
 			if err != nil {
-				return changePlan{}, err
+				return policy.Plan{}, err
 			}
 			parts, err = pending.settings()
 			if err != nil {
-				return changePlan{}, err
+				return policy.Plan{}, err
 			}
 			effects = append(effects, "carry forward pending settings on "+net.ID)
 		}
@@ -130,17 +132,17 @@ func (op *networkChange) Plan(ctx context.Context) (changePlan, error) {
 		op.params.Delete = new(strings.Join(remove, ","))
 	}
 	if err := uniqueInterfaces(op.expected); err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p.Steps = []step{{"lxc_network." + op.args.Action, strings.Join(effects, ". ") + ". Connectivity may be interrupted."}}
+	p.Steps = []policy.Step{{Action: "lxc_network." + op.args.Action, Effect: strings.Join(effects, ". ") + ". Connectivity may be interrupted."}}
 	return p, nil
 }
 
-func (op *networkChange) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *networkChange) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	return "", nodes.New(op.client).UpdateLxcConfig(ctx, p.Node, strconv.FormatInt(p.VMID, 10), &op.params)
 }
 
-func (op *networkChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *networkChange) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	if err := op.observeGuest(ctx, p.Pool, nil, out); err != nil {
 		return err
 	}
@@ -178,7 +180,7 @@ func (t target) networkState(ctx context.Context, hostname string, out *writeRes
 	for i := range 32 {
 		id := "net" + strconv.Itoa(i)
 		before, after := current.networks[id], next.networks[id]
-		if before != nil && allowed.allows(before["bridge"]) {
+		if before != nil && allowed.Allows(before["bridge"]) {
 			net, err := before.network(id)
 			if err != nil {
 				return nil, err
@@ -188,7 +190,7 @@ func (t target) networkState(ctx context.Context, hostname string, out *writeRes
 				out.PendingRemovals = append(out.PendingRemovals, id)
 			}
 		}
-		if after != nil && !maps.Equal(before, after) && allowed.allows(after["bridge"]) {
+		if after != nil && !maps.Equal(before, after) && allowed.Allows(after["bridge"]) {
 			net, err := after.network(id)
 			if err != nil {
 				return nil, err

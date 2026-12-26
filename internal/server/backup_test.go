@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -35,11 +37,11 @@ func TestBackup(t *testing.T) {
 			}
 		}))
 		defer srv.Close()
-		c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Storages: allowlist{"vault"}, Pools: allowlist{"lab"}}
+		c := testConnection(t, srv, policy.Scope{Storages: policy.Allowlist{"vault"}, Pools: policy.Allowlist{"lab"}})
 		for _, allowed := range []bool{true, false} {
 			if !allowed {
 				c.Pools = nil
-				c.Storages = allowlist{"other"}
+				c.Storages = policy.Allowlist{"other"}
 			}
 			client := connect(t, config{Mode: "readonly", Connections: map[string]connection{"lab": c}})
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "task_get", Arguments: map[string]string{"node": "a", "task_id": upid}})
@@ -102,12 +104,12 @@ func TestBackup(t *testing.T) {
 			var writes, prompts atomic.Int32
 			srv := backupFixture(t, tc.name, args, &writes, &prompts)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Storages: allowlist{"vault", "ssd"}, Limits: limits{Memory: 1024, Disk: 20}}
+			c := testConnection(t, srv, policy.Scope{Storages: policy.Allowlist{"vault", "ssd"}, Limits: policy.Limits{Memory: 1024, Disk: 20}})
 			if tc.name == "policy protected" {
 				c.Protected = []int64{220}
 			}
 			if tc.name == "hidden" {
-				c.Pools = allowlist{"other"}
+				c.Pools = policy.Allowlist{"other"}
 			}
 			cfg := config{Mode: "safe", Connections: map[string]connection{"lab": c}}
 			if args["action"] == "list" {

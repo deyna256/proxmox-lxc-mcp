@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/pools"
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
@@ -74,9 +76,9 @@ func discover(ctx context.Context, client pve.Client, c connection, filter strin
 	return result, err
 }
 
-func visiblePools(ctx context.Context, client pve.Client, allowed allowlist) ([]string, error) {
+func visiblePools(ctx context.Context, client pve.Client, allowed policy.Allowlist) ([]string, error) {
 	result := []string{}
-	if allowed.deniesAll() {
+	if allowed.DeniesAll() {
 		return result, nil
 	}
 	groups, err := pools.New(client).ListPools(ctx, nil)
@@ -88,7 +90,7 @@ func visiblePools(ctx context.Context, client pve.Client, allowed allowlist) ([]
 		if json.Unmarshal(row, &p) != nil || p.PoolID == "" {
 			return nil, errors.New("invalid pool response")
 		}
-		if allowed.allows(p.PoolID) {
+		if allowed.Allows(p.PoolID) {
 			result = append(result, p.PoolID)
 		}
 	}
@@ -107,8 +109,8 @@ func (n *nodeInfo) inspect(ctx context.Context, api nodes.Service, c connection)
 	return n.inspectBridges(ctx, api, c.Bridges)
 }
 
-func (n *nodeInfo) inspectBridges(ctx context.Context, api nodes.Service, allowed allowlist) error {
-	if allowed.deniesAll() {
+func (n *nodeInfo) inspectBridges(ctx context.Context, api nodes.Service, allowed policy.Allowlist) error {
+	if allowed.DeniesAll() {
 		return nil
 	}
 	links, err := api.ListNetwork(ctx, n.Name, nil)
@@ -123,15 +125,15 @@ func (n *nodeInfo) inspectBridges(ctx context.Context, api nodes.Service, allowe
 		if json.Unmarshal(row, &link) != nil || link.Iface == "" {
 			return errors.New("invalid network response")
 		}
-		if (link.Type == "bridge" || link.Type == "OVSBridge") && link.Active.Bool() && allowed.allows(link.Iface) {
+		if (link.Type == "bridge" || link.Type == "OVSBridge") && link.Active.Bool() && allowed.Allows(link.Iface) {
 			n.Bridges = append(n.Bridges, link.Iface)
 		}
 	}
 	return nil
 }
 
-func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowedStores allowlist) error {
-	if allowedStores.deniesAll() {
+func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowedStores policy.Allowlist) error {
+	if allowedStores.DeniesAll() {
 		return nil
 	}
 
@@ -148,7 +150,7 @@ func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowe
 		if json.Unmarshal(row, &s) != nil || s.Storage == "" {
 			return errors.New("invalid storage response")
 		}
-		if !s.Active.Bool() || !s.Enabled.Bool() || !allowedStores.allows(s.Storage) {
+		if !s.Active.Bool() || !s.Enabled.Bool() || !allowedStores.Allows(s.Storage) {
 			continue
 		}
 		content := strings.Split(s.Content, ",")
@@ -175,7 +177,7 @@ func onlineNodes(ctx context.Context, api nodes.Service, c connection, filter st
 		if json.Unmarshal(row, &item) != nil || item.Node == "" {
 			return nil, errors.New("invalid node response")
 		}
-		if item.Status != "online" || !c.Nodes.allows(item.Node) || filter != "" && item.Node != filter {
+		if item.Status != "online" || !c.Nodes.Allows(item.Node) || filter != "" && item.Node != filter {
 			continue
 		}
 		n := nodeInfo{Name: item.Node, Cores: item.MaxCPU, Memory: item.MaxMem, Used: item.Mem, Storages: []storageInfo{}, Bridges: []string{}}

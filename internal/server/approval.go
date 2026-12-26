@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -55,7 +57,7 @@ func (a *approvals) exchange(key string, session *mcp.ServerSession, fingerprint
 	return key, nil
 }
 
-func (a *approvals) confirm(ctx context.Context, req *mcp.CallToolRequest, name string, p changePlan, fingerprint [32]byte) (*mcp.CallToolResult, error) {
+func (a *approvals) confirm(ctx context.Context, req *mcp.CallToolRequest, name string, p policy.Plan, fingerprint [32]byte) (*mcp.CallToolResult, error) {
 	if req == nil || req.Session == nil {
 		return nil, errors.New("interactive approval required")
 	}
@@ -101,7 +103,7 @@ func (a *approvals) confirm(ctx context.Context, req *mcp.CallToolRequest, name 
 	return nil, nil
 }
 
-func snapshot(req *mcp.CallToolRequest, name string, p changePlan) ([32]byte, error) {
+func snapshot(req *mcp.CallToolRequest, name string, p policy.Plan) ([32]byte, error) {
 	var tool, args string
 	if req != nil {
 		tool = req.Params.Name

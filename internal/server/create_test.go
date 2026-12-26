@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -55,7 +57,7 @@ func TestCreate(t *testing.T) {
 			var writes atomic.Int32
 			srv := createFixture(t, tc.name, &writes)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Pools: allowlist{"lab"}}
+			c := testConnection(t, srv, policy.Scope{Pools: policy.Allowlist{"lab"}})
 			client := connect(t, config{Connections: map[string]connection{"lab": c}, Mode: "full", Presets: map[string]preset{"dev": {OS: "debian-13", Cores: 2, Memory: 1024}}})
 			args := map[string]any{"hostname": "demo", "preset": "dev", "memory": 2048}
 			for k, v := range tc.args {

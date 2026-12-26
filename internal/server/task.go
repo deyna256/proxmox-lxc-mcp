@@ -47,7 +47,7 @@ func (t target) taskRef(node, upid string) (taskRef, error) {
 	c, err := t.gate.cfg.connection(t.name)
 	parts := taskPattern.FindStringSubmatch(upid)
 	owner, _, _ := strings.Cut(c.Token, "=")
-	if err != nil || !c.Nodes.allows(node) || parts == nil || parts[1] != node || parts[4] != owner {
+	if err != nil || !c.Nodes.Allows(node) || parts == nil || parts[1] != node || parts[4] != owner {
 		return taskRef{}, errTaskUnavailable
 	}
 	user, _, _ := strings.Cut(owner, "!")
@@ -67,7 +67,7 @@ func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
 	c := t.gate.cfg.Connections[t.name]
 	// Appliance downloads belong to the node, not to a guest pool.
 	if ref.kind == "download" && imageName.MatchString(ref.id) {
-		if c.Storages.deniesAll() {
+		if c.Storages.DeniesAll() {
 			return taskResult{}, errTaskUnavailable
 		}
 		return t.readTask(ctx, ref)
@@ -76,13 +76,13 @@ func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
 	if ref.kind == "imgdel" {
 		var store string
 		if !strings.Contains(ref.id, "@") {
-			if !storageName.MatchString(ref.id) || !c.Storages.allows(ref.id) {
+			if !storageName.MatchString(ref.id) || !c.Storages.Allows(ref.id) {
 				return taskResult{}, errTaskUnavailable
 			}
 			return t.readTask(ctx, ref)
 		}
 		owner, store, _ = strings.Cut(ref.id, "@")
-		if !storageName.MatchString(store) || !c.Storages.allows(store) {
+		if !storageName.MatchString(store) || !c.Storages.Allows(store) {
 			return taskResult{}, errTaskUnavailable
 		}
 		// Shared archives can be removed from a different node.

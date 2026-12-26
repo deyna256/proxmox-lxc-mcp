@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/cluster"
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/pools"
@@ -47,8 +49,8 @@ func TestLive(t *testing.T) {
 	}
 	c := cfg.Connections["default"]
 	c.CAFile = os.Getenv("PROXMOX_CA_FILE")
-	c.Nodes, c.Storages, c.Pools, c.Bridges = allowlist{node}, allowlist{storage}, allowlist{pool}, allowlist{}
-	c.Limits = limits{Cores: 2, Memory: 1024, Disk: 4}
+	c.Nodes, c.Storages, c.Pools, c.Bridges = policy.Allowlist{node}, policy.Allowlist{storage}, policy.Allowlist{pool}, policy.Allowlist{}
+	c.Limits = policy.Limits{Cores: 2, Memory: 1024, Disk: 4}
 	cfg.Connections["default"] = c
 	cfg.Mode = "full"
 	cfg.Audit.Destination = os.DevNull
@@ -138,7 +140,7 @@ func TestLive(t *testing.T) {
 	}
 	settings.settings, err = settings.args.resolve(&cfg, c)
 	settings.settings.Storage = storage
-	if err != nil || settings.VerifyStep(ctx, changePlan{Node: node, VMID: int64(first), Pool: pool, Steps: preview.Steps}, 0, &out) != nil {
+	if err != nil || settings.VerifyStep(ctx, policy.Plan{Node: node, VMID: int64(first), Pool: pool, Steps: preview.Steps}, 0, &out) != nil {
 		t.Fatal("production create verification failed")
 	}
 	r.check(first, base, 512, "2G")
@@ -197,7 +199,7 @@ type failCloneCheck struct {
 	reads    int
 }
 
-func (op *failCloneCheck) VerifyStep(ctx context.Context, p changePlan, i int, out *writeResult) error {
+func (op *failCloneCheck) VerifyStep(ctx context.Context, p policy.Plan, i int, out *writeResult) error {
 	op.reads++
 	if err := op.creation.VerifyStep(ctx, p, i, out); err != nil {
 		op.lastErr = err

@@ -9,6 +9,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -20,9 +22,9 @@ var errAwaitInventory = errors.New("waiting for inventory")
 // Plan must only read and return client-safe errors. ApplyStep must submit only the indexed step and pass
 // its digest to Proxmox for conditional operations. Never retry a lost write.
 type mutation interface {
-	Plan(context.Context) (changePlan, error)
-	ApplyStep(context.Context, changePlan, int) (taskID string, err error)
-	VerifyStep(context.Context, changePlan, int, *writeResult) error
+	Plan(context.Context) (policy.Plan, error)
+	ApplyStep(context.Context, policy.Plan, int) (taskID string, err error)
+	VerifyStep(context.Context, policy.Plan, int, *writeResult) error
 }
 
 type writeGate struct {
@@ -60,7 +62,7 @@ type writeResult struct {
 	Message         string            `json:"message,omitempty"`
 	Warnings        []string          `json:"warnings,omitempty"`
 	Status          string            `json:"status"`
-	Steps           []step            `json:"steps,omitempty"`
+	Steps           []policy.Step     `json:"steps,omitempty"`
 	Approval        bool              `json:"approval_required,omitempty"`
 	TaskID          string            `json:"task_id,omitempty"`
 }
@@ -78,10 +80,10 @@ func auditOutput(destination string) (io.Writer, func(), error) {
 
 var errAudit = errors.New("cannot record audit event")
 
-func (g *writeGate) record(name string, p changePlan, number int, decision, task string) error {
+func (g *writeGate) record(name string, p policy.Plan, number int, decision, task string) error {
 	names := []string{}
 	for _, s := range p.Steps {
-		if len(matchingRules(s.Action)) > 0 {
+		if policy.Known(s.Action) {
 			names = append(names, s.Action)
 		}
 	}
@@ -109,7 +111,7 @@ func (g *writeGate) record(name string, p changePlan, number int, decision, task
 }
 
 type checkedPlan struct {
-	plan        changePlan
+	plan        policy.Plan
 	required    bool
 	fingerprint [32]byte
 }
@@ -136,14 +138,14 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	g := t.gate
-	deny := func(plan changePlan, err error) (*mcp.CallToolResult, writeResult, error) {
-		if len(plan.Steps) == 0 && req != nil && req.Params != nil && len(matchingRules(req.Params.Name)) > 0 {
-			plan.Steps = []step{{Action: req.Params.Name}}
+	deny := func(plan policy.Plan, err error) (*mcp.CallToolResult, writeResult, error) {
+		if len(plan.Steps) == 0 && req != nil && req.Params != nil && policy.Known(req.Params.Name) {
+			plan.Steps = []policy.Step{{Action: req.Params.Name}}
 		}
 		return nil, writeResult{}, errors.Join(err, g.record(t.name, plan, 0, "denied", ""))
 	}
-	if g.cfg.Mode == "readonly" {
-		return deny(changePlan{}, errors.New("readonly mode forbids changes and previews"))
+	if !policy.Writable(g.cfg.Mode) {
+		return deny(policy.Plan{}, errors.New("readonly mode forbids changes and previews"))
 	}
 	checked, err := t.prepare(ctx, req, op)
 	plan := checked.plan
@@ -151,7 +153,7 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 		return deny(plan, err)
 	}
 	if opts.DryRun {
-		result := plan.result(t.name)
+		result := planResult(plan, t.name)
 		result.Status, result.Approval = "preview", checked.required
 		return nil, result, g.record(t.name, plan, 0, "preview", "")
 	}
@@ -176,7 +178,7 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 	return t.submit(ctx, op, fresh, opts.Wait == nil || *opts.Wait)
 }
 
-func (p changePlan) result(connection string) writeResult {
+func planResult(p policy.Plan, connection string) writeResult {
 	return writeResult{
 		Connection: connection, Node: p.Node, TargetNode: p.Destination, ID: p.VMID,
 		Image: p.Image, Previous: p.Previous, Steps: p.Steps,
@@ -197,7 +199,7 @@ func (t target) beforeStep(ctx context.Context, checked checkedPlan, number int)
 
 func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wait bool) (*mcp.CallToolResult, writeResult, error) {
 	plan := checked.plan
-	out := plan.result(t.name)
+	out := planResult(plan, t.name)
 	for _, s := range plan.Steps {
 		out.RemainingSteps = append(out.RemainingSteps, s.Action)
 	}
@@ -277,7 +279,7 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 	return nil, out, nil
 }
 
-func awaitInventory(ctx context.Context, op mutation, p changePlan, i int, out *writeResult) error {
+func awaitInventory(ctx context.Context, op mutation, p policy.Plan, i int, out *writeResult) error {
 	// A completed task can precede the cluster inventory refresh.
 	deadline := time.Now().Add(10 * time.Second)
 	for {

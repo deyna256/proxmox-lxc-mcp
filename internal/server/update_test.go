@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -49,7 +51,7 @@ func TestUpdate(t *testing.T) {
 			var writes atomic.Int32
 			srv := updateFixture(t, tc.name, &writes)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Pools: allowlist{"lab"}, Limits: limits{Disk: 16}}
+			c := testConnection(t, srv, policy.Scope{Pools: policy.Allowlist{"lab"}, Limits: policy.Limits{Disk: 16}})
 			if tc.name == "uncapped" {
 				c.Limits.Cores = 2
 			}

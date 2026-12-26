@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"go.yaml.in/yaml/v3"
 )
 
@@ -30,19 +32,12 @@ type config struct {
 }
 
 type connection struct {
-	Defaults        preset
-	AutoDownload    *bool   `yaml:"auto_download"`
-	Protected       []int64 `yaml:"protected_vmids"`
-	AllowPrivileged bool    `yaml:"allow_privileged"`
-	Limits          limits
-
-	URL      endpoint
-	Token    string
-	CAFile   string `yaml:"ca_file"`
-	Nodes    allowlist
-	Storages allowlist
-	Bridges  allowlist
-	Pools    allowlist
+	Defaults     preset
+	AutoDownload *bool `yaml:"auto_download"`
+	policy.Scope `yaml:",inline"`
+	URL          endpoint
+	Token        string
+	CAFile       string `yaml:"ca_file"`
 }
 
 type preset struct {
@@ -63,23 +58,6 @@ type preset struct {
 
 var tokenPattern = regexp.MustCompile(`^[^@!=\s]+@[^@!=\s]+![^@!=\s]+=[^\s]+$`)
 var envRef = regexp.MustCompile(`^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$`)
-
-type allowlist []string
-
-// Omitted lists allow everything visible upstream. Explicit empty lists deny all.
-func (l allowlist) deniesAll() bool         { return l != nil && len(l) == 0 }
-func (l allowlist) allows(name string) bool { return l == nil || slices.Contains(l, name) }
-
-func (l allowlist) validate() error {
-	seen := make(map[string]bool, len(l))
-	for _, name := range l {
-		if !validName(name) || seen[name] {
-			return errors.New("empty or duplicate allowlist entry")
-		}
-		seen[name] = true
-	}
-	return nil
-}
 
 func loadConfig(path string) (config, error) {
 	cfg := config{Mode: "readonly", Transport: "stdio"}
@@ -139,15 +117,19 @@ func resolveToken(token string) string {
 	return token
 }
 
-func validateScope(ids []int64, lists ...allowlist) error {
+func validateScope(ids []int64, lists ...policy.Allowlist) error {
 	for _, id := range ids {
 		if id <= 0 {
 			return errors.New("invalid protected VMID")
 		}
 	}
 	for _, list := range lists {
-		if err := list.validate(); err != nil {
-			return err
+		seen := make(map[string]bool, len(list))
+		for _, name := range list {
+			if !validName(name) || seen[name] {
+				return errors.New("empty or duplicate allowlist entry")
+			}
+			seen[name] = true
 		}
 	}
 	return nil
@@ -162,7 +144,7 @@ func (cfg config) validate() error {
 			return err
 		}
 	}
-	if err := validateActions(cfg.DisabledTools, cfg.ConfirmActions); err != nil {
+	if err := policy.ValidateActions(cfg.DisabledTools, cfg.ConfirmActions); err != nil {
 		return err
 	}
 	if !cfg.Defaults.valid() {
@@ -270,4 +252,13 @@ func (cfg *config) connection(name string) (connection, error) {
 		return connection{}, errors.New("connection unavailable")
 	}
 	return c, nil
+}
+
+func (cfg config) authorize(name string, p policy.Plan) (bool, error) {
+	c, err := cfg.connection(name)
+	if err != nil {
+		return false, err
+	}
+	rules := policy.Rules{Mode: cfg.Mode, DisabledTools: cfg.DisabledTools, ConfirmActions: cfg.ConfirmActions}
+	return rules.Authorize(c.Scope, p)
 }

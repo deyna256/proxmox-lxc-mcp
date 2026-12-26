@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -46,7 +48,7 @@ func TestClone(t *testing.T) {
 			var writes atomic.Int32
 			srv := cloneFixture(t, tc.name, &writes)
 			defer srv.Close()
-			c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Pools: allowlist{"lab"}}
+			c := testConnection(t, srv, policy.Scope{Pools: policy.Allowlist{"lab"}})
 			if tc.name == "managed limit" {
 				c.Limits.Disk = 14
 			}

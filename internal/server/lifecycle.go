@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -56,30 +58,30 @@ func deleteTool(ctx context.Context, t target, req *mcp.CallToolRequest, a delet
 	return t.write(ctx, req, op, a.writeOptions)
 }
 
-func (op *lifecycle) Plan(ctx context.Context) (changePlan, error) {
+func (op *lifecycle) Plan(ctx context.Context) (policy.Plan, error) {
 	state, err := op.inspectGuest(ctx, op.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
 	c, err := state.standalone(ctx, op.client)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	p := state.changePlan
+	p := state.Plan
 	op.hostname = c.Name
 	p.UID = c.uid
 	if op.action == "lxc_delete" && state.protected() {
-		return changePlan{}, errors.New("deletion protection enabled")
+		return policy.Plan{}, errors.New("deletion protection enabled")
 	}
 	if c.Status != op.before {
-		return changePlan{}, fmt.Errorf("action requires a %s container", op.before)
+		return policy.Plan{}, fmt.Errorf("action requires a %s container", op.before)
 	}
 	p.Previous = c.Status
-	p.Steps = []step{{op.action, fmt.Sprintf("%s (%s): %s", c.Name, c.Status, op.effect)}}
+	p.Steps = []policy.Step{{Action: op.action, Effect: fmt.Sprintf("%s (%s): %s", c.Name, c.Status, op.effect)}}
 	return p, nil
 }
 
-func (op *lifecycle) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *lifecycle) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	node, id := p.Node, strconv.FormatInt(p.VMID, 10)
 	api := nodes.New(op.client)
 	var raw *json.RawMessage
@@ -106,7 +108,7 @@ func (op *lifecycle) ApplyStep(ctx context.Context, p changePlan, _ int) (string
 	return op.taskResponse(node, kind, id, raw, err)
 }
 
-func (op *lifecycle) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *lifecycle) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	if op.action == "lxc_delete" {
 		_, err := op.freeID(ctx, &p.VMID)
 		out.Removed = err == nil

@@ -10,11 +10,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func resourceUpdate(before, after allocation, previous bool, onboot *bool) (nodes.UpdateLxcConfigParams, []string) {
+func resourceUpdate(before, after policy.Allocation, previous bool, onboot *bool) (nodes.UpdateLxcConfigParams, []string) {
 	var update nodes.UpdateLxcConfigParams
 	var changes []string
 	if after.Cores != before.Cores {
@@ -72,7 +74,7 @@ type guestChange struct {
 }
 
 type guestPlan struct {
-	changePlan
+	policy.Plan
 	guest         containerInfo
 	current, next guestConfig
 }
@@ -101,9 +103,9 @@ func (op target) inspectGuest(ctx context.Context, a existingArgs) (guestPlan, e
 	if err != nil {
 		return guestPlan{}, err
 	}
-	p := changePlan{Node: c.Node, VMID: c.ID, Pool: c.Pool, Digest: current.Digest, Before: current.allocation(nodeCores), After: next.allocation(nodeCores)}
-	p.includeConfig(current)
-	p.includeConfig(next)
+	p := policy.Plan{Node: c.Node, VMID: c.ID, Pool: c.Pool, Digest: current.Digest, Before: current.allocation(nodeCores), After: next.allocation(nodeCores)}
+	includeConfig(&p, current)
+	includeConfig(&p, next)
 	if op.gate.cfg.Connections[op.name].Limits.Disk > 0 {
 		if err := op.sizeUnused(ctx, p.Node, p.VMID, next.Unused); err != nil {
 			return guestPlan{}, err
@@ -115,20 +117,20 @@ func (op target) inspectGuest(ctx context.Context, a existingArgs) (guestPlan, e
 	return guestPlan{p, c, current, next}, nil
 }
 
-func (op *guestChange) Plan(ctx context.Context) (changePlan, error) {
+func (op *guestChange) Plan(ctx context.Context) (policy.Plan, error) {
 	state, err := op.inspectGuest(ctx, op.args.existingArgs)
 	if err != nil {
-		return changePlan{}, err
+		return policy.Plan{}, err
 	}
-	return op.planUpdate(state.changePlan, state.next)
+	return op.planUpdate(state.Plan, state.next)
 }
 
 var tagPattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_+.-]*$`)
 
-func (op *guestChange) planUpdate(p changePlan, next guestConfig) (changePlan, error) {
+func (op *guestChange) planUpdate(p policy.Plan, next guestConfig) (policy.Plan, error) {
 	a := op.args
 	if value(a.Cores, 1) < 1 || value(a.Cores, 1) > 8192 || value(a.Memory, 16) < 16 || value(a.Swap, 0) < 0 {
-		return changePlan{}, errors.New("invalid cores, memory or swap")
+		return policy.Plan{}, errors.New("invalid cores, memory or swap")
 	}
 	previous := p.After
 	p.After.Cores = value(a.Cores, previous.Cores)
@@ -140,14 +142,14 @@ func (op *guestChange) planUpdate(p changePlan, next guestConfig) (changePlan, e
 	params, changes := resourceUpdate(previous, p.After, next.Onboot.Bool(), a.Onboot)
 	if a.Hostname != nil {
 		if !validHostname(*a.Hostname) {
-			return changePlan{}, errors.New("invalid hostname")
+			return policy.Plan{}, errors.New("invalid hostname")
 		}
 		params.Hostname = a.Hostname
 		changes = append(changes, "hostname "+*a.Hostname)
 	}
 	if a.Description != nil {
 		if utf8.RuneCountInString(*a.Description) > 8192 {
-			return changePlan{}, errors.New("description exceeds 8192 characters")
+			return policy.Plan{}, errors.New("description exceeds 8192 characters")
 		}
 		params.Description = a.Description
 		changes = append(changes, fmt.Sprintf("description (%d characters)", utf8.RuneCountInString(*a.Description)))
@@ -155,27 +157,27 @@ func (op *guestChange) planUpdate(p changePlan, next guestConfig) (changePlan, e
 	if a.Tags != nil {
 		for _, tag := range a.Tags {
 			if !tagPattern.MatchString(tag) {
-				return changePlan{}, errors.New("invalid tag")
+				return policy.Plan{}, errors.New("invalid tag")
 			}
 		}
 		params.Tags = new(strings.Join(a.Tags, ";"))
 		changes = append(changes, fmt.Sprintf("tags (%d entries)", len(a.Tags)))
 	}
 	if len(changes) == 0 {
-		return changePlan{}, errors.New("supply at least one changed setting")
+		return policy.Plan{}, errors.New("supply at least one changed setting")
 	}
-	p.Steps = []step{{"lxc_update", "set " + strings.Join(changes, ", ")}}
+	p.Steps = []policy.Step{{Action: "lxc_update", Effect: "set " + strings.Join(changes, ", ")}}
 	op.params = params
 	return p, nil
 }
 
-func (op *guestChange) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
+func (op *guestChange) ApplyStep(ctx context.Context, p policy.Plan, _ int) (string, error) {
 	id := strconv.FormatInt(p.VMID, 10)
 	op.params.Digest = &p.Digest
 	return "", nodes.New(op.client).UpdateLxcConfig(ctx, p.Node, id, &op.params)
 }
 
-func (op *guestChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
+func (op *guestChange) VerifyStep(ctx context.Context, p policy.Plan, _ int, out *writeResult) error {
 	if err := op.observeGuest(ctx, p.Pool, op.params.Hostname, out); err != nil {
 		return err
 	}
@@ -230,7 +232,7 @@ func (op target) nodeCores(ctx context.Context, node string, needed bool) (int, 
 	return nodeCores, nil
 }
 
-func (p *changePlan) includeConfig(cfg guestConfig) {
+func includeConfig(p *policy.Plan, cfg guestConfig) {
 	p.Bridges = append(p.Bridges, cfg.Bridges...)
 	for _, v := range cfg.Unused {
 		p.Storages = append(p.Storages, v.Store)

@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -112,7 +114,7 @@ func TestLifecycle(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			c := connection{Storages: allowlist{"ssd"}, URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv)}
+			c := testConnection(t, srv, policy.Scope{Storages: policy.Allowlist{"ssd"}})
 			if tc.name == "configured" {
 				c.Protected = []int64{220}
 			}
