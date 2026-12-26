@@ -5,7 +5,8 @@ A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox 
 **Status** — The development build exposes four read-only tools over stdio.
 Use `cluster_info` to discover resources, `lxc_list` to find containers,
 `lxc_get` to inspect runtime state and pending changes, and `task_get` to
-check a Proxmox task. Writes are planned.
+check a Proxmox task. In safe and full modes, `lxc_create` can also
+preview and create a guest from an OS image.
 
 ## Run locally
 
@@ -69,9 +70,25 @@ with `lxc_get`, for example `{"id":220}`. An exact name also works.
 If several containers share that name, select a visible ID or specify
 the node. See the [read examples](docs/tools.md#reading-containers).
 
+## Create from an image
+
+Set `mode: safe` at the top level of the example configuration. Call
+`lxc_create` with the following arguments to preview the proposed VMID,
+image, resources, network and start step without writing anything.
+
+```json
+{"hostname":"demo","preset":"dev","storage":"local-lvm","template_storage":"local","dry_run":true}
+```
+
+Remove `dry_run` to apply the request. The server checks placement again.
+The default is an unprivileged container with DHCP on the sole eligible
+bridge. Set `start: false` to leave it stopped. To require a local image,
+set `auto_download: false`. Use `confirm_actions: [lxc_create]` to require
+interactive approval. See [creation options](docs/tools.md#creating-containers).
+
 ## Access policy
 
-Only read tools are published. Use `disabled_tools` to remove tools from
+Use `disabled_tools` to remove tools from
 discovery and block direct calls. For example, add the following settings
 to the top level of the connection file.
 
@@ -82,8 +99,7 @@ audit:
   destination: stderr
 ```
 
-The internal write policy also accepts `safe` and `full`. Neither mode
-adds write tools to this build. The default `readonly` blocks even previews.
+The default `readonly` hides write tools and blocks even previews.
 Use `confirm_actions` to require interactive approval for an entire tool
 or a specific action such as `lxc_power.start`. Per connection, use
 `protected_vmids`, `allow_privileged` (default false) and positive limits

@@ -40,6 +40,26 @@ for units, defaults and approval rules.
 | `lxc_delete` | Stopped target only. Reject running containers. Preserve separate backups. | Removed ID and verification result |
 | `task_get` | Connection, node and task_id from a previous call. Read only. | Native task state, exit status when known and sanitized error on failure |
 
+## Creating containers
+
+Use `os` with an alias such as `debian-13` (standard amd64 image), an
+archive filename, or a full image volume ID. Clone support is planned.
+An alias must match a single image. Missing images can be downloaded
+through Proxmox from its official catalogue. The catalogue may omit
+archive sizes, so root storage is checked again after a download.
+
+Arguments override a named preset, then connection `defaults`, top-level
+`defaults` and the [built-in defaults](../SPEC.md#creation). A connection's
+`auto_download` sets the default for requests. Use `disabled_tools:
+[lxc_template.download]` to forbid downloads. A preview never reserves
+a VMID or downloads an archive.
+
+Pass one OpenSSH public key per entry in `ssh_public_keys`. To override
+DHCP, set `networks`, for example
+`[{"id":"net0","bridge":"vmbr0","ip":"192.0.2.10/24","gw":"192.0.2.1"}]`.
+Use an empty array for no interfaces. The result includes the plan and
+the last verified container state in `observed` when available.
+
 ## Reading containers
 
 Both LXC reads apply the selected connection's node and pool allowlists
@@ -145,7 +165,7 @@ An example `lxc_create` request using the dev preset follows.
 Example structured result when the image is missing.
 
 ```json
-{"status":"preview","connection":"lab","node":"pve1","steps":["download","create","start"],"approvals":["lxc_create"]}
+{"status":"preview","connection":"lab","node":"pve1","id":220,"steps":[{"action":"lxc_template.download","effect":"download the image"},{"action":"lxc_create","effect":"create demo"},{"action":"lxc_power.start","effect":"start the new container"}],"approval_required":true}
 ```
 
 After approval on a live call, a timeout during creation might return the
@@ -160,7 +180,7 @@ the status once. It never submits the actions in `remaining_steps`.
 Inspect the container before requesting those actions separately.
 
 In stdio mode the task must belong to the configured API token on an
-allowed node. With a pool allowlist, the task must also identify a
+allowed node. Image downloads are node tasks. With a pool allowlist, guest tasks must identify a
 currently visible container. A deleted guest or a task without a
 verifiable guest ID cannot be checked under that restriction.
 

@@ -85,8 +85,12 @@ func (c *containerInfo) refresh(ctx context.Context, client pve.Client) error {
 	}
 	state := response.Data
 	id, err := state.VMID.Int64()
-	if err != nil || id != c.ID || state.Status == "" || state.Name != nil && *state.Name != c.Name {
+	if err != nil || id != c.ID || state.Status == "" || state.Name != nil && c.Name != "" && *state.Name != c.Name {
 		return invalid
+	}
+	// Cluster inventory may not have cached the name of a new guest yet.
+	if state.Name != nil {
+		c.Name = *state.Name
 	}
 	c.Status = state.Status
 	if state.CPUs != nil {

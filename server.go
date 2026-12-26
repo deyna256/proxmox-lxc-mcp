@@ -66,14 +66,32 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
 	registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
+	if cfg.Mode == "full" || cfg.Mode == "safe" {
+		tool := &mcp.Tool{Name: "lxc_create", Description: "Create a container from a local image or an official catalogue image. Use dry_run to preview placement and downloads.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)}}
+		registerTool(server, clients, tool, func(ctx context.Context, t target, req *mcp.CallToolRequest, args createArgs) (*mcp.CallToolResult, writeResult, error) {
+			return t.write(ctx, req, &creation{target: t, args: args}, args.writeOptions)
+		})
+	}
 	server.RemoveTools(cfg.DisabledTools...)
 	return server, closeServer, nil
 }
 
 func registerRead[In interface{ connectionName() string }, Out any](server *mcp.Server, clients map[string]target, name, description string, read func(context.Context, target, In) (Out, error)) {
-	names := slices.Sorted(maps.Keys(clients))
 	tool := &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
-	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, args In) (*mcp.CallToolResult, Out, error) {
+	registerTool(server, clients, tool, func(ctx context.Context, t target, _ *mcp.CallToolRequest, args In) (*mcp.CallToolResult, Out, error) {
+		ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
+		defer cancel()
+		out, err := read(ctx, t, args)
+		if failure, ok := any(out).(interface{ failed() bool }); ok && failure.failed() {
+			return toolFailure(out)
+		}
+		return nil, out, err
+	})
+}
+
+func registerTool[In interface{ connectionName() string }, Out any](server *mcp.Server, clients map[string]target, tool *mcp.Tool, call func(context.Context, target, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) {
+	names := slices.Sorted(maps.Keys(clients))
+	mcp.AddTool(server, tool, func(ctx context.Context, req *mcp.CallToolRequest, args In) (*mcp.CallToolResult, Out, error) {
 		key := args.connectionName()
 		if key == "" && len(names) == 1 {
 			key = names[0]
@@ -83,13 +101,7 @@ func registerRead[In interface{ connectionName() string }, Out any](server *mcp.
 			var zero Out
 			return nil, zero, errors.New("select a configured connection: " + strings.Join(names, ", "))
 		}
-		ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
-		defer cancel()
-		out, err := read(ctx, t, args)
-		if failure, ok := any(out).(interface{ failed() bool }); ok && failure.failed() {
-			return toolFailure(out)
-		}
-		return nil, out, err
+		return call(ctx, t, req, args)
 	})
 }
 

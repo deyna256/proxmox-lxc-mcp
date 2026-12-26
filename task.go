@@ -60,6 +60,13 @@ func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
 		return taskResult{}, err
 	}
 	c := t.gate.cfg.Connections[t.name]
+	// Appliance downloads belong to the node, not to a guest pool.
+	if ref.kind == "download" && imageName.MatchString(ref.id) {
+		if c.Storages.deniesAll() {
+			return taskResult{}, errTaskUnavailable
+		}
+		return t.readTask(ctx, ref)
+	}
 	if c.Pools != nil {
 		id, err := strconv.ParseInt(ref.id, 10, 64)
 		if err != nil || id <= 0 || !strings.HasPrefix(ref.kind, "vz") && ref.kind != "resize" {

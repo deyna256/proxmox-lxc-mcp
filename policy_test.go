@@ -223,7 +223,7 @@ connections:
 	t.Cleanup(cleanup)
 	client := testSession(t, srv, nil, nil)
 	tools, err := client.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 3 {
+	if err != nil || len(tools.Tools) != 4 {
 		t.Fatalf("disabled tool discovery: %v", err)
 	}
 	for _, tool := range tools.Tools {
@@ -328,3 +328,5 @@ func TestAuditFailure(t *testing.T) {
 		})
 	}
 }
+
+func (*recorder) VerifyStep(context.Context, changePlan, int, *writeResult) error { return nil }
