@@ -177,16 +177,6 @@ If it changed, inspect the guest again before retrying.
 {"id":220,"memory":2048,"swap":0,"onboot":false}
 ```
 
-`lxc_disk` supports `list` and `resize`. List returns managed volumes under
-`disks` with `disk`, `storage`, `mount_path` and `size_bytes`. Use the disk
-identifier and the desired total size in GiB. Shrinking, host bind
-mounts and device mounts are unsupported. Resolve pending volume
-changes before resizing.
-
-```json
-{"id":220,"action":"resize","disk":"mp0","size":32}
-```
-
 In safe mode, reducing CPU, memory or swap and growing a disk require
 approval. After verification, inspect `observed.current`, `observed.pending`
 and `restart_required`. The flag covers all pending settings on a running
@@ -195,12 +185,41 @@ to apply changes.
 
 ## Storage and networking
 
-**`lxc_disk`** requires a target. Use `list` for managed volumes and mount
-paths. Use `add` with storage, absolute guest path and size. Use `resize`
-with disk identifier (rootfs or mpN) and a larger absolute size. Use `move`
-with disk and target_storage. Use `detach` for a non-root mount and `delete`
-only for an explicitly identified unused volume. Return changed volume
-identifiers and any retained storage. Reject host bind mounts and devices.
+### lxc_disk
+
+Use `{"id":220,"action":"list"}` to see managed volumes in `disks`.
+Each entry includes a slot (`disk`), storage and `volume_id`. Attached
+volumes also have `mount_path` and `size_bytes`. Host bind mounts and
+devices are unsupported. Resolve pending disk changes before writing.
+
+| Action | Additional inputs | Effect |
+| --- | --- | --- |
+| `add` | `storage`, `mount_path`, `size` | Allocate a new mpN at an unused absolute guest path. |
+| `resize` | `disk`, `size` | Grow rootfs or mpN to the requested total size. |
+| `move` | `disk`, `target_storage` | Copy rootfs or mpN to another storage. Retain the source as unusedN. |
+| `detach` | `disk` | Remove an mpN mount and keep the volume as unusedN. |
+| `delete` | `disk`, `volume_id` | Permanently remove only the specified unusedN volume. |
+
+Sizes are in GiB. Safe mode requires approval for all disk writes except
+add. Move, detach and delete require a stopped, unprotected guest. The
+storage inventory must confirm ownership and size. Retained volumes count
+toward the disk limit. A pending addition appears in `pending_disks` with
+`restart_required: true`.
+
+```json
+{"id":220,"action":"add","storage":"ssd","mount_path":"/data","size":8}
+```
+
+After a move or detach, inspect `disks` for the retained volume. A failed
+move includes the current mapping when readable within the deadline. Check
+it before retrying. To preview permanent removal, copy both identifiers
+from the same unused entry. A reused slot with another volume is rejected.
+
+```json
+{"id":220,"action":"delete","disk":"unused0","volume_id":"ssd:subvol-220-disk-1","dry_run":true}
+```
+
+### lxc_network
 
 **`lxc_network`** requires a target. Use `list` to read interfaces. Creation
 and network writes use a `networks` array. Each entry has an interface

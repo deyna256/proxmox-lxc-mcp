@@ -90,8 +90,8 @@ func TestUpdate(t *testing.T) {
 				if !out.Approval {
 					t.Fatal("missing approval")
 				}
-			case "pending", "applied":
-				if out.Observed == nil || out.Restart == nil || *out.Restart != (tc.name == "pending") {
+			case "pending", "applied", "resize":
+				if out.Observed == nil || out.Restart == nil || *out.Restart != (tc.name == "pending" || tc.name == "resize") {
 					t.Fatal(string(raw))
 				}
 			}
@@ -191,6 +191,9 @@ func updateFixture(t *testing.T, scenario string, writes *atomic.Int32) *httptes
 					raw = `[{"key":"memory","value":1024,"pending":2048}]`
 				}
 			case "resize":
+				if strings.HasSuffix(path, "/pending") {
+					raw = `[{"key":"memory","value":1024,"pending":2048}]`
+				}
 				raw = strings.Replace(raw, "size=8G", "size=12G", 1)
 			case "pending":
 				if strings.HasSuffix(path, "/config") && r.URL.Query().Get("current") == "" {

@@ -33,6 +33,7 @@ type writeOptions struct {
 }
 
 type writeResult struct {
+	PendingDisks   []volume          `json:"pending_disks,omitempty"`
 	Previous       string            `json:"previous_state,omitempty"`
 	Power          string            `json:"observed_state,omitempty"`
 	Removed        bool              `json:"removed,omitempty"`
@@ -101,12 +102,9 @@ func (t target) prepare(ctx context.Context, req *mcp.CallToolRequest, op mutati
 }
 
 func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation, opts writeOptions) (*mcp.CallToolResult, writeResult, error) {
-	timeout := defaultTimeout
-	if opts.Timeout != nil {
-		if *opts.Timeout < 1 || *opts.Timeout > 3600 {
-			return nil, writeResult{}, errors.New("timeout must be between 1 and 3600 seconds")
-		}
-		timeout = time.Duration(*opts.Timeout) * time.Second
+	timeout, err := opts.duration()
+	if err != nil {
+		return nil, writeResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -222,4 +220,14 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 		}
 	}
 	return nil, out, nil
+}
+
+func (opts writeOptions) duration() (time.Duration, error) {
+	if opts.Timeout == nil {
+		return defaultTimeout, nil
+	}
+	if *opts.Timeout < 1 || *opts.Timeout > 3600 {
+		return 0, errors.New("timeout must be between 1 and 3600 seconds")
+	}
+	return time.Duration(*opts.Timeout) * time.Second, nil
 }

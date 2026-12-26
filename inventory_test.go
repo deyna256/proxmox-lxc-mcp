@@ -90,9 +90,15 @@ func connect(t *testing.T, cfg config) *testClient {
 	outputs := make(map[string]*jsonschema.Resolved)
 	want := map[string]bool{"cluster_info": true, "lxc_list": true, "lxc_get": true, "task_get": true}
 	writable := cfg.Mode == "safe" || cfg.Mode == "full"
-	resize := writable && !applies(cfg.DisabledTools, "lxc_disk.resize")
-	if resize || !applies(cfg.DisabledTools, "lxc_disk.list") {
-		want["lxc_disk"] = !resize
+	if !applies(cfg.DisabledTools, "lxc_disk.list") {
+		want["lxc_disk"] = true
+	}
+	if writable {
+		for _, action := range []string{"add", "resize", "move", "detach", "delete"} {
+			if !applies(cfg.DisabledTools, "lxc_disk."+action) {
+				want["lxc_disk"] = false
+			}
+		}
 	}
 	if writable {
 		want["lxc_update"] = false

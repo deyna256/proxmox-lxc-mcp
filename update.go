@@ -67,10 +67,8 @@ func updateTool(ctx context.Context, t target, req *mcp.CallToolRequest, a updat
 type guestChange struct {
 	target
 	existingArgs
-	update   *updateArgs
-	disk     *diskArgs
-	volumeID string
-	params   nodes.UpdateLxcConfigParams
+	update *updateArgs
+	params nodes.UpdateLxcConfigParams
 }
 
 type guestPlan struct {
@@ -78,6 +76,8 @@ type guestPlan struct {
 	guest         containerInfo
 	current, next guestConfig
 }
+
+func (s guestPlan) protected() bool { return s.current.Protection.Bool() || s.next.Protection.Bool() }
 
 func (op target) inspectGuest(ctx context.Context, a existingArgs) (guestPlan, error) {
 	c, err := a.resolve(ctx, op)
@@ -108,8 +108,19 @@ func (op target) inspectGuest(ctx context.Context, a existingArgs) (guestPlan, e
 	p := changePlan{Node: c.Node, VMID: c.ID, Pool: c.Pool, Digest: current.Digest, Before: current.allocation(nodeCores), After: next.allocation(nodeCores)}
 	for _, cfg := range []guestConfig{current, next} {
 		p.Bridges = append(p.Bridges, cfg.Bridges...)
+		for _, v := range cfg.Unused {
+			p.Storages = append(p.Storages, v.Store)
+		}
 		for _, v := range cfg.Volumes {
 			p.Storages = append(p.Storages, v.Store)
+		}
+	}
+	if op.gate.cfg.Connections[op.name].Limits.Disk > 0 {
+		if err := op.sizeUnused(ctx, p.Node, p.VMID, next.Unused); err != nil {
+			return guestPlan{}, err
+		}
+		for _, v := range next.Unused {
+			p.After.Disks = append(p.After.Disks, v.gib())
 		}
 	}
 	return guestPlan{p, c, current, next}, nil
@@ -119,9 +130,6 @@ func (op *guestChange) Plan(ctx context.Context) (changePlan, error) {
 	state, err := op.inspectGuest(ctx, op.existingArgs)
 	if err != nil {
 		return changePlan{}, err
-	}
-	if op.disk != nil {
-		return op.planResize(ctx, state.changePlan, state.current, state.next)
 	}
 	return op.planUpdate(state.changePlan, state.next)
 }
@@ -171,24 +179,13 @@ func (op *guestChange) planUpdate(p changePlan, next guestConfig) (changePlan, e
 
 func (op *guestChange) ApplyStep(ctx context.Context, p changePlan, _ int) (string, error) {
 	id := strconv.FormatInt(p.VMID, 10)
-	if op.disk != nil {
-		return op.resize(ctx, p.Node, id, op.disk.Disk, *op.disk.Size, p.Digest)
-	}
 	op.params.Digest = &p.Digest
 	return "", nodes.New(op.client).UpdateLxcConfig(ctx, p.Node, id, &op.params)
 }
 
 func (op *guestChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *writeResult) error {
-	a := getArgs{ID: &p.VMID, renamedTo: op.params.Hostname}
-	a.Node, a.Detail = p.Node, "full"
-	details, err := getLXC(ctx, op.target, a)
-	if err != nil || details.Container.Pool != p.Pool {
-		return errors.New("cannot verify guest")
-	}
-	out.Observed = &details
-	out.Restart = new(details.Container.Status == "running" && (len(*details.Pending) > 0 || details.OtherPending || len(details.PendingDelete) > 0))
-	if op.disk != nil {
-		return op.verifyResize(ctx, p, out)
+	if err := op.observeGuest(ctx, p.Pool, op.params.Hostname, out); err != nil {
+		return err
 	}
 	cfg, err := op.readConfig(ctx, p.Node, p.VMID, false)
 	if err != nil {
@@ -212,5 +209,18 @@ func (a updateArgs) verify(cfg guestConfig) error {
 		a.Tags != nil && !slices.Equal(normalizedTags(cfg.Tags), normalizedTags(strings.Join(a.Tags, ";"))) {
 		return errors.New("requested setting missing")
 	}
+	return nil
+}
+
+func (t target) observeGuest(ctx context.Context, pool string, renamedTo *string, out *writeResult) error {
+	a := getArgs{ID: &out.ID, renamedTo: renamedTo}
+	a.Node, a.Detail = out.Node, "full"
+	details, err := getLXC(ctx, t, a)
+	if err != nil || details.Container.Pool != pool || details.Container.template {
+		return errors.New("cannot verify guest")
+	}
+	out.Observed = &details
+	out.Restart = new(details.Container.Status == "running" && (len(*details.Pending) > 0 || details.OtherPending || len(details.PendingDelete) > 0))
+
 	return nil
 }
