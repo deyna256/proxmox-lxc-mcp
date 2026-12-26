@@ -40,6 +40,60 @@ for units, defaults and approval rules.
 | `lxc_delete` | Stopped target only. Reject running containers. Preserve separate backups. | Removed ID and verification result |
 | `task_get` | Connection, node and task_id from a previous call. Read only. | Native task state, exit status when known and sanitized error on failure |
 
+## Reading containers
+
+Both LXC reads apply the selected connection's node and pool allowlists
+before matching. A restricted pool list excludes guests without a pool.
+IDs, names, nodes and runtime status are always included for returned guests.
+
+### lxc_list
+
+Use a case-sensitive hostname glob and exact node, pool, status and tag
+filters. Results are ordered by ascending numeric VMID. Pass the returned
+`next_offset` as `offset` with the same filters to read the next page.
+Each call uses a fresh inventory.
+
+```json
+{"connection":"lab","name":"dev-*","tag":"ci","limit":10,"fields":["cores","memory_bytes"]}
+```
+
+Compact results include reported allocations in `cores`, `memory_bytes`
+and `disk_bytes`. Full results also include `pool` and `tags` when present.
+Use `fields` to select individual fields, or an empty array for identity
+and status only.
+
+### lxc_get
+
+Supply an ID or an exact hostname. Ambiguous names return an error with
+visible IDs and nodes. The server verifies runtime state directly on the
+selected node. The same allocation fields appear under `container`.
+
+```json
+{"connection":"lab","name":"dev-api","node":"pve1","fields":["current","pending"]}
+```
+
+Both detail levels include `current` and `pending` by default. Values are
+strings as reported by Proxmox, with memory and swap in MiB. Selecting
+`pending` includes `pending_delete` when settings are marked for removal.
+For example, the following guest still has 512 MiB of configured memory.
+
+```json
+{
+  "status": "completed",
+  "connection": "lab",
+  "container": {"id": 220, "name": "dev-api", "node": "pve1", "status": "running"},
+  "current": {"memory": "512", "swap": "128"},
+  "pending": {"memory": "1024"},
+  "pending_delete": ["swap"]
+}
+```
+
+The configuration view covers hostname, cores, CPU limits and weights,
+memory, swap, onboot, unprivileged mode, architecture, OS type, protection
+and tags. Other values, including raw mount and network settings, are
+withheld. If any withheld setting has a pending change, the response
+includes `other_pending: true` when pending data is requested.
+
 ## Storage and networking
 
 **`lxc_disk`** requires a target. Use `list` for managed volumes and mount

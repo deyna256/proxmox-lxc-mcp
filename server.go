@@ -14,17 +14,25 @@ import (
 
 type clusterArgs struct {
 	Connection string `json:"connection,omitempty" jsonschema:"Connection name. Required when more than one is configured."`
-	Node       string `json:"node,omitempty" jsonschema:"Restrict discovery to this exact online node name."`
+	Node       string `json:"node,omitempty" jsonschema:"Restrict results to this exact node name."`
+}
+
+func (a clusterArgs) connectionName() string { return a.Connection }
+
+type target struct {
+	name   string
+	client pve.Client
+	policy connection
 }
 
 func newServer(cfg config) (*mcp.Server, func(), error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: name, Version: version}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
-	clients := make(map[string]pve.Client)
+	clients := make(map[string]target)
 	closeServer := func() {
 		for _, c := range clients {
-			c.Close()
+			c.client.Close()
 		}
 	}
 	for name, c := range cfg.Connections {
@@ -33,35 +41,39 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 			closeServer()
 			return nil, nil, err
 		}
-		clients[name] = client
+		clients[name] = target{name, client, c}
 	}
 	if len(clients) == 0 {
 		return server, closeServer, nil
 	}
-	names := slices.Sorted(maps.Keys(clients))
 	presets := slices.Sorted(maps.Keys(cfg.Presets))
-	tool := &mcp.Tool{
-		Name:        "cluster_info",
-		Description: "List online nodes, capacity, active storage, bridges, pools and preset names for one Proxmox connection.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-	}
-	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, args clusterArgs) (*mcp.CallToolResult, inventory, error) {
-		if args.Connection == "" && len(names) == 1 {
-			args.Connection = names[0]
+	registerRead(server, clients, "cluster_info", "List online nodes, capacity, active storage, bridges, pools and preset names for one Proxmox connection.", func(ctx context.Context, t target, args clusterArgs) (inventory, error) {
+		info, err := discover(ctx, t.client, t.policy, args.Node)
+		info.Connection = t.name
+		info.Presets = append([]string{}, presets...)
+		return info, err
+	})
+	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
+	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
+	return server, closeServer, nil
+}
+
+func registerRead[In interface{ connectionName() string }, Out any](server *mcp.Server, clients map[string]target, name, description string, read func(context.Context, target, In) (Out, error)) {
+	names := slices.Sorted(maps.Keys(clients))
+	tool := &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
+	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, args In) (*mcp.CallToolResult, Out, error) {
+		key := args.connectionName()
+		if key == "" && len(names) == 1 {
+			key = names[0]
 		}
-		client, ok := clients[args.Connection]
+		t, ok := clients[key]
 		if !ok {
-			return nil, inventory{}, errors.New("select a configured connection: " + strings.Join(names, ", "))
+			var zero Out
+			return nil, zero, errors.New("select a configured connection: " + strings.Join(names, ", "))
 		}
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		info, err := discover(ctx, client, cfg.Connections[args.Connection], args.Node)
-		if err != nil {
-			return nil, inventory{}, err
-		}
-		info.Connection = args.Connection
-		info.Presets = append([]string{}, presets...)
-		return nil, info, nil
+		out, err := read(ctx, t, args)
+		return nil, out, err
 	})
-	return server, closeServer, nil
 }
