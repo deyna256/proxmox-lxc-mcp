@@ -82,15 +82,7 @@ func connect(t *testing.T, cfg config) *testClient {
 		t.Fatal(err)
 	}
 	t.Cleanup(closeServer)
-	a, b := mcp.NewInMemoryTransports()
-	if _, err := srv.Connect(t.Context(), a, nil); err != nil {
-		t.Fatal(err)
-	}
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), b, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { session.Close() })
+	session := testSession(t, srv, nil, nil)
 	tools, err := session.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -162,4 +154,18 @@ func testEndpoint(t *testing.T, raw string) endpoint {
 		t.Fatal(err)
 	}
 	return e
+}
+
+func testSession(t *testing.T, srv *mcp.Server, opts *mcp.ClientOptions, sessionOpts *mcp.ClientSessionOptions) *mcp.ClientSession {
+	t.Helper()
+	a, b := mcp.NewInMemoryTransports()
+	if _, err := srv.Connect(t.Context(), a, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, opts).Connect(t.Context(), b, sessionOpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	return session
 }

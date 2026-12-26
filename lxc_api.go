@@ -18,6 +18,10 @@ import (
 // Keep VMIDs as JSON numbers until Int64 validates them. The generated
 // client's PVEInt accepts fractions and silently discards their decimals.
 func visibleContainers(ctx context.Context, t target, node string) ([]containerInfo, error) {
+	policy, err := t.gate.cfg.connection(t.name)
+	if err != nil {
+		return nil, err
+	}
 	raw, err := t.client.GetBytesCtx(ctx, "/cluster/resources", map[string]any{"type": "vm"})
 	if err != nil {
 		return nil, errors.New("cannot list containers, check cluster access")
@@ -39,7 +43,7 @@ func visibleContainers(ctx context.Context, t target, node string) ([]containerI
 		if json.Unmarshal(row, &scope) != nil {
 			return nil, errors.New("invalid resource scope")
 		}
-		if !t.policy.Nodes.allows(scope.Node) || !t.policy.Pools.allows(scope.Pool) || node != "" && node != scope.Node {
+		if !policy.Nodes.allows(scope.Node) || !policy.Pools.allows(scope.Pool) || node != "" && node != scope.Node {
 			continue
 		}
 		var r struct {

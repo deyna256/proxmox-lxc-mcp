@@ -34,7 +34,7 @@ func TestConnections(t *testing.T) {
 		t.Fatalf("explicit connection: %v", err)
 	}
 	for _, bad := range []string{
-		cfg + "    unknown: secret\n", cfg + "---\n{}\n", cfg + "mode: full\n", cfg + "    pools: null\n",
+		cfg + "    unknown: secret\n", cfg + "---\n{}\n", cfg + "mode: unknown\n", cfg + "    pools: null\n",
 		strings.Replace(cfg, "https:", "http:", 1), strings.Replace(cfg, "pve.example", "user:secret@host", 1),
 		strings.Replace(cfg, "PROXMOX_TOKEN", "UNSET_TEST_VAR", 1), strings.Replace(cfg, "[]", "[bad, bad]", 1),
 		"connections: {}", "connections: {lab: {token: secret}}", "connections: {lab: {url: 'https://host', token: 'bad secret'}}",

@@ -22,15 +22,21 @@ func (a clusterArgs) connectionName() string { return a.Connection }
 type target struct {
 	name   string
 	client pve.Client
-	policy connection
+	gate   *writeGate
 }
 
 func newServer(cfg config) (*mcp.Server, func(), error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: name, Version: version}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
+	audit, closeAudit, err := auditOutput(cfg.Audit.Destination)
+	if err != nil {
+		return nil, nil, err
+	}
+	gate := &writeGate{cfg: &cfg, audit: audit}
 	clients := make(map[string]target)
 	closeServer := func() {
+		closeAudit()
 		for _, c := range clients {
 			c.client.Close()
 		}
@@ -41,20 +47,25 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 			closeServer()
 			return nil, nil, err
 		}
-		clients[name] = target{name, client, c}
+		clients[name] = target{name: name, client: client, gate: gate}
 	}
 	if len(clients) == 0 {
 		return server, closeServer, nil
 	}
 	presets := slices.Sorted(maps.Keys(cfg.Presets))
 	registerRead(server, clients, "cluster_info", "List online nodes, capacity, active storage, bridges, pools and preset names for one Proxmox connection.", func(ctx context.Context, t target, args clusterArgs) (inventory, error) {
-		info, err := discover(ctx, t.client, t.policy, args.Node)
+		policy, err := t.gate.cfg.connection(t.name)
+		if err != nil {
+			return inventory{}, err
+		}
+		info, err := discover(ctx, t.client, policy, args.Node)
 		info.Connection = t.name
 		info.Presets = append([]string{}, presets...)
 		return info, err
 	})
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
+	server.RemoveTools(cfg.DisabledTools...)
 	return server, closeServer, nil
 }
 
