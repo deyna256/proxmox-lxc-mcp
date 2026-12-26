@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 )
@@ -116,11 +117,11 @@ func (op *diskChange) verifySource(ctx context.Context, p policy.Plan) error {
 }
 
 func (t target) checkDiskSpace(ctx context.Context, node, store string, required int64) error {
-	n := nodeInfo{Name: node}
-	if err := n.inspectStorage(ctx, nodes.New(t.client), t.gate.cfg.Connections[t.name].Storages); err != nil {
+	n := proxmox.Node{Name: node}
+	if err := n.InspectStorage(ctx, nodes.New(t.client), t.gate.cfg.Connections[t.name].Storages); err != nil {
 		return err
 	}
-	if len(stores(n, "rootdir", store, required)) == 0 {
+	if len(n.Stores("rootdir", store, required)) == 0 {
 		return errors.New("storage unavailable or insufficient space")
 	}
 	return nil

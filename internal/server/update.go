@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -222,7 +223,7 @@ func (t target) observeGuest(ctx context.Context, pool string, renamedTo *string
 func (op target) nodeCores(ctx context.Context, node string, needed bool) (int, error) {
 	var nodeCores int
 	if needed {
-		items, err := onlineNodes(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name], node)
+		items, err := proxmox.OnlineNodes(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name].Nodes, node)
 		if err != nil || len(items) != 1 || items[0].Cores <= 0 {
 			return 0, errors.New("cannot establish node CPU capacity")
 		}

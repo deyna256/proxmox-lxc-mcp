@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
@@ -183,8 +184,8 @@ func (op *snapshotChange) Plan(ctx context.Context) (policy.Plan, error) {
 		if found.Timestamp <= 0 {
 			return policy.Plan{}, errors.New("unknown snapshot timestamp")
 		}
-		node := nodeInfo{Name: p.Node}
-		if err := node.inspectStorage(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name].Storages); err != nil {
+		node := proxmox.Node{Name: p.Node}
+		if err := node.InspectStorage(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name].Storages); err != nil {
 			return policy.Plan{}, err
 		}
 		saved, err := op.snapshotConfig(ctx, p, found, node)
@@ -213,7 +214,7 @@ func (op *snapshotChange) Plan(ctx context.Context) (policy.Plan, error) {
 	return p, nil
 }
 
-func (op target) snapshotConfig(ctx context.Context, p policy.Plan, item snapshotInfo, node nodeInfo) (guestConfig, error) {
+func (op target) snapshotConfig(ctx context.Context, p policy.Plan, item snapshotInfo, node proxmox.Node) (guestConfig, error) {
 	path := fmt.Sprintf("/nodes/%s/lxc/%d/snapshot/%s/config", url.PathEscape(p.Node), p.VMID, item.Name)
 	raw, err := op.client.GetBytesCtx(ctx, path, nil)
 	invalid := errors.New("cannot verify snapshot configuration and storage")
@@ -230,7 +231,7 @@ func (op target) snapshotConfig(ctx context.Context, p policy.Plan, item snapsho
 		return guestConfig{}, err
 	}
 	for _, v := range cfg.Volumes {
-		if len(stores(node, "rootdir", v.Store, 0)) == 0 {
+		if len(node.Stores("rootdir", v.Store, 0)) == 0 {
 			return guestConfig{}, invalid
 		}
 	}

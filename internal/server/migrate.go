@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -64,11 +65,11 @@ func (op *migration) Plan(ctx context.Context) (policy.Plan, error) {
 	}
 	p.UID, p.Previous, p.Destination = guest.uid, guest.Status, a.TargetNode
 	api := nodes.New(op.client)
-	ns, err := onlineNodes(ctx, api, c, "")
+	ns, err := proxmox.OnlineNodes(ctx, api, c.Nodes, "")
 	if err != nil {
 		return policy.Plan{}, err
 	}
-	source, dest := nodeInfo{}, nodeInfo{}
+	source, dest := proxmox.Node{}, proxmox.Node{}
 	for _, n := range ns {
 		switch n.Name {
 		case p.Node:
@@ -89,15 +90,15 @@ func (op *migration) Plan(ctx context.Context) (policy.Plan, error) {
 	}
 	if !running {
 		current := state.current.allocation(dest.Cores)
-		if !dest.fits(current.Cores, current.Memory) || c.Limits.Cores > 0 && current.Cores > c.Limits.Cores || c.Limits.Memory > 0 && current.Memory > c.Limits.Memory {
+		if !dest.Fits(current.Cores, current.Memory) || c.Limits.Cores > 0 && current.Cores > c.Limits.Cores || c.Limits.Memory > 0 && current.Memory > c.Limits.Memory {
 			return policy.Plan{}, errors.New("effective settings exceed destination capacity or limits")
 		}
 	}
-	if !dest.fits(p.After.Cores, p.After.Memory) {
+	if !dest.Fits(p.After.Cores, p.After.Memory) {
 		return policy.Plan{}, errors.New("insufficient destination CPU or memory")
 	}
 	if len(p.Bridges) > 0 {
-		if err := dest.inspectBridges(ctx, api, c.Bridges); err != nil {
+		if err := dest.InspectBridges(ctx, api, c.Bridges); err != nil {
 			return policy.Plan{}, err
 		}
 		for _, bridge := range p.Bridges {
@@ -106,8 +107,8 @@ func (op *migration) Plan(ctx context.Context) (policy.Plan, error) {
 			}
 		}
 	}
-	for _, n := range []*nodeInfo{&source, &dest} {
-		if err := n.inspectStorage(ctx, api, c.Storages); err != nil {
+	for _, n := range []*proxmox.Node{&source, &dest} {
+		if err := n.InspectStorage(ctx, api, c.Storages); err != nil {
 			return policy.Plan{}, err
 		}
 	}
@@ -154,16 +155,16 @@ func parseStorageMap(spec string) (map[string]string, error) {
 	return m, nil
 }
 
-func rootStorage(n nodeInfo, name string) (storageInfo, error) {
+func rootStorage(n proxmox.Node, name string) (proxmox.Storage, error) {
 	for _, s := range n.Storages {
 		if s.Name == name && slices.Contains(s.Content, "rootdir") {
 			return s, nil
 		}
 	}
-	return storageInfo{}, errors.New("guest storage unavailable or incompatible")
+	return proxmox.Storage{}, errors.New("guest storage unavailable or incompatible")
 }
 
-func (op *migration) migrationVolumes(ctx context.Context, p policy.Plan, source nodeInfo) (map[string]volume, map[string]bool, error) {
+func (op *migration) migrationVolumes(ctx context.Context, p policy.Plan, source proxmox.Node) (map[string]volume, map[string]bool, error) {
 	tree, err := op.snapshots(ctx, p.Node, p.VMID)
 	if err != nil || tree.digest != p.Digest || tree.running != (p.Previous == "running") {
 		return nil, nil, errors.New("cannot establish current snapshots")
@@ -202,7 +203,7 @@ func (op *migration) migrationVolumes(ctx context.Context, p policy.Plan, source
 	return volumes, historical, nil
 }
 
-func (op *migration) planStorage(ctx context.Context, p *policy.Plan, source, dest nodeInfo) (map[string]migrationStore, error) {
+func (op *migration) planStorage(ctx context.Context, p *policy.Plan, source, dest proxmox.Node) (map[string]migrationStore, error) {
 	requested, err := parseStorageMap(op.args.TargetStorage)
 	if err != nil {
 		return nil, err

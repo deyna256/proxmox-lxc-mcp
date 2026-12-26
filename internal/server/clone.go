@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 )
@@ -43,12 +44,12 @@ func (op *creation) template(ctx context.Context, r preset) (containerInfo, erro
 	return matches[0], nil
 }
 
-func (op *creation) planClone(ctx context.Context, r preset, info inventory) (policy.Plan, error) {
+func (op *creation) planClone(ctx context.Context, r preset, info proxmox.Inventory) (policy.Plan, error) {
 	src, err := op.template(ctx, r)
 	if err != nil {
 		return policy.Plan{}, err
 	}
-	nodeIndex := slices.IndexFunc(info.Nodes, func(n nodeInfo) bool { return n.Name == src.Node })
+	nodeIndex := slices.IndexFunc(info.Nodes, func(n proxmox.Node) bool { return n.Name == src.Node })
 	if nodeIndex < 0 || !strings.HasPrefix(info.Nodes[nodeIndex].Version, "9.") {
 		return policy.Plan{}, errors.New("template requires an online Proxmox VE 9 node")
 	}
@@ -94,7 +95,7 @@ func (op *creation) planClone(ctx context.Context, r preset, info inventory) (po
 	if after.Disks[0] < before.Disks[0] {
 		return policy.Plan{}, errors.New("cannot shrink the template root disk")
 	}
-	if !n.fits(after.Cores, after.Memory) {
+	if !n.Fits(after.Cores, after.Memory) {
 		return policy.Plan{}, errors.New("insufficient node capacity")
 	}
 	// The clone exists with its inherited settings before overrides apply.
@@ -169,7 +170,7 @@ func (op *creation) verifyClone(ctx context.Context, p policy.Plan, action strin
 	return nil
 }
 
-func (c *cloneState) planStorage(p *policy.Plan, n nodeInfo, override string) error {
+func (c *cloneState) planStorage(p *policy.Plan, n proxmox.Node, override string) error {
 	required := map[string]int64{}
 	for i, v := range c.expected.Volumes {
 		dest := cmp.Or(override, v.Store)
@@ -188,7 +189,7 @@ func (c *cloneState) planStorage(p *policy.Plan, n nodeInfo, override string) er
 		required[dest] += size
 	}
 	for store, size := range required {
-		if len(stores(n, "rootdir", store, size)) == 0 {
+		if len(n.Stores("rootdir", store, size)) == 0 {
 			return errors.New("clone storage unavailable or insufficient space")
 		}
 	}
