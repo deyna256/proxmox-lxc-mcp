@@ -120,6 +120,13 @@ on supported storage. List snapshots with `{"action":"list","id":220}`.
 [Rollback](docs/tools.md#lxc_snapshot) discards later changes and requires a
 stopped container outside HA management.
 
+## Back up and restore
+
+Preview `lxc_backup` with
+`{"action":"create","id":220,"storage":"vault","dry_run":true}`.
+Review excluded volumes and remove `dry_run` to proceed. Use the exact
+returned `backup` ID to [restore to a new stopped container](docs/tools.md#lxc_backup).
+
 ## Shut down and remove a container
 
 Preview a graceful shutdown with `lxc_power` and

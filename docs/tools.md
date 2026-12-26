@@ -283,6 +283,53 @@ the named snapshot. Both actions require a snapshot without children and
 approval in safe mode. Avoid concurrent changes during execution. Proxmox
 does not accept an atomic digest check on snapshot writes.
 
+### lxc_backup
+
+List by container with `{"action":"list","id":220}` or by archive storage
+with `{"action":"list","node":"a","storage":"vault"}`. Specify the node
+when multiple nodes are eligible and no target identifies one. Results
+include file-based LXC archives and PBS container backups, newest first.
+Use `limit` (default 50, maximum 200) and pass `next_offset` as `offset`.
+Node or pool restrictions require a visible source container. An archive
+whose source was deleted may therefore require a different connection.
+
+Create with `{"action":"create","id":220,"storage":"vault"}`. Use
+`dry_run` first to review `excluded`. The root disk is included. Additional
+managed mounts need `backup=1` to include their contents. Detached disks
+are excluded. The server requests snapshot mode and zstd, disables pruning
+and checks for one new archive after the task finishes. Stop the container
+first if live snapshots are unsupported. When using `wait=false`, follow
+the task with `task_get` and list archives again for the exact ID.
+
+Restore a trusted archive with the following arguments.
+
+```json
+{
+  "action": "restore",
+  "node": "a",
+  "backup": "vault:backup/vzdump-lxc-220-2026_12_24-01_02_03.tar.zst",
+  "storage": "ssd",
+  "dry_run": true
+}
+```
+
+Here `storage` holds the restored disks. Omit `vmid` to allocate a free ID
+or specify a free one. Set `pool` for a new guest if required. The guest
+stays stopped with new MAC addresses. Check static addresses and inherited
+boot settings before starting it. The server reads the archive configuration
+to check resources and bridges. It rejects device mounts, host paths,
+hooks and raw LXC directives.
+
+Replacing a guest requires both `vmid` and `overwrite: true`. The guest
+must be stopped, unprotected and outside HA management. Its pool and
+existing UID are retained. A conflicting archive UID blocks replacement.
+Replacement destroys the old disks and a restore failure can leave the
+old guest unavailable. Avoid concurrent changes during restoration.
+
+To remove one archive, pass `action: "delete"` and the exact `backup`
+value returned by list. Protected archives cannot be removed. Safe mode
+requires approval for deletion and replacement.
+
 ## Results
 
 Declare an MCP `outputSchema` and return matching `structuredContent` with

@@ -92,6 +92,14 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	if snap != nil {
 		registerTool(server, clients, snap, snapshotTool)
 	}
+	backup, err := groupDefinition[backupArgs](cfg, "lxc_backup", backupActions)
+	if err != nil {
+		closeServer()
+		return nil, nil, err
+	}
+	if backup != nil {
+		registerTool(server, clients, backup, backupTool)
+	}
 	if writable {
 		effects := make(map[string]string, len(powerActions))
 		for action, change := range powerActions {

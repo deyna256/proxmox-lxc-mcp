@@ -67,13 +67,23 @@ func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
 		}
 		return t.readTask(ctx, ref)
 	}
-	if c.Pools != nil {
-		id, err := strconv.ParseInt(ref.id, 10, 64)
-		if err != nil || id <= 0 || !strings.HasPrefix(ref.kind, "vz") && ref.kind != "resize" && ref.kind != "move_volume" {
+	owner, node := ref.id, a.Node
+	if ref.kind == "imgdel" {
+		var store string
+		owner, store, _ = strings.Cut(ref.id, "@")
+		if !storageName.MatchString(store) || !c.Storages.allows(store) {
+			return taskResult{}, errTaskUnavailable
+		}
+		// Shared archives can be removed from a different node.
+		node = ""
+	}
+	if c.Pools != nil || ref.kind == "imgdel" && c.Nodes != nil {
+		id, err := strconv.ParseInt(owner, 10, 64)
+		if err != nil || id <= 0 || !strings.HasPrefix(ref.kind, "vz") && ref.kind != "resize" && ref.kind != "move_volume" && ref.kind != "imgdel" {
 			return taskResult{}, errTaskUnavailable
 		}
 		lookup := getArgs{ID: &id}
-		lookup.Node = a.Node
+		lookup.Node = node
 		if _, err := lookup.resolve(ctx, t); err != nil {
 			return taskResult{}, errTaskUnavailable
 		}

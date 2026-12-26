@@ -93,6 +93,7 @@ func connect(t *testing.T, cfg config) *testClient {
 	for tool, writeActions := range map[string][]string{
 		"lxc_disk":     {"add", "resize", "move", "detach", "delete"},
 		"lxc_snapshot": {"create", "rollback", "delete"},
+		"lxc_backup":   {"create", "restore", "delete"},
 		"lxc_network":  {"add", "update", "remove"},
 		"lxc_power":    {"start", "shutdown", "stop", "restart"},
 	} {
