@@ -37,6 +37,5 @@ and request counts while preserving task verification.
 
 ## v1.0.0
 
-Stabilize tool schemas, configuration and error codes after field testing.
-Publish a compatibility matrix, migration guide and semantic versioning
-policy for public contracts.
+Keep the [public contracts](docs/compatibility.md) compatible with v0.1.0.
+Repeat client and migration checks on the release candidate.

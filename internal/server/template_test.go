@@ -93,10 +93,10 @@ func TestTemplate(t *testing.T) {
 			}
 			raw, _ := json.Marshal(result.StructuredContent)
 			var out struct {
-				Status, Image string
-				TaskID        string `json:"task_id"`
-				ID            int64
-				Items         []struct {
+				Status, Image, Code string
+				TaskID              string `json:"task_id"`
+				ID                  int64
+				Items               []struct {
 					Source, Image string
 					ID            int64
 				}
@@ -128,6 +128,14 @@ func TestTemplate(t *testing.T) {
 				}
 			case "download", "delete", "preview", "no wait", "missing download", "malformed deletion":
 				if out.Image != "local:vztmpl/"+debianImage || strings.Contains(string(raw), `"id":0`) {
+					t.Fatal(string(raw))
+				}
+			case "null timeout":
+				if out.Code != "verification_pending" || out.TaskID != "" {
+					t.Fatal(string(raw))
+				}
+			case "not converted":
+				if out.Code != "verification_failed" {
 					t.Fatal(string(raw))
 				}
 			case "convert":
