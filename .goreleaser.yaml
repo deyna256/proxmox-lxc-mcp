@@ -12,9 +12,16 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+    builds_info: &archive_info
+      mtime: "{{ .CommitDate }}"
+      owner: root
+      group: root
     files:
-      - LICENSE-*
-      - "*.md"
-      - docs/*.md
+      - src: LICENSE-*
+        info: *archive_info
+      - src: "*.md"
+        info: *archive_info
+      - src: docs/*.md
+        info: *archive_info
 checksum:
   name_template: checksums.txt

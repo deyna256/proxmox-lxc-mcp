@@ -4,10 +4,10 @@ go 1.27.5
 
 require (
 	github.com/fivetwenty-io/proxmox-apiclient-go/v3 v3.16.0
-	github.com/google/jsonschema-go v0.4.3
+	github.com/google/jsonschema-go v0.4.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.60.0
+	golang.org/x/crypto v0.62.0
 )
 
 require (
