@@ -40,7 +40,7 @@ func checkInventory(t *testing.T) {
 		fmt.Fprintf(w, `{"data":%s}`, raw)
 	}))
 	defer srv.Close()
-	c := connection{URL: srv.URL, Token: "test@pve!id=secret", CAFile: testCA(t, srv),
+	c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv),
 		Nodes: []string{"pve"}, Storages: []string{"ssd", "down"}, Bridges: []string{"vmbr0", "eth0"}, Pools: []string{"lab"}}
 	cfg := config{Connections: map[string]connection{"lab": c, "other": c}, Presets: map[string]preset{"dev": {OS: "debian-13"}}}
 	client := connect(t, cfg)
@@ -114,7 +114,7 @@ func checkUpstreamFailure(t *testing.T) {
 	}))
 	defer srv.Close()
 	for _, ca := range []string{"", testCA(t, srv)} {
-		client := connect(t, config{Connections: map[string]connection{"lab": {URL: srv.URL, Token: "test@pve!id=secret", CAFile: ca}}})
+		client := connect(t, config{Connections: map[string]connection{"lab": {URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: ca}}})
 		result := callInfo(t, client, map[string]any{})
 		raw, _ := json.Marshal(result)
 		if !result.IsError || strings.Contains(string(raw), "secret") {
@@ -124,4 +124,13 @@ func checkUpstreamFailure(t *testing.T) {
 	if requests.Load() != 1 {
 		t.Errorf("only the trusted client should reach the HTTP handler, got %d calls", requests.Load())
 	}
+}
+
+func testEndpoint(t *testing.T, raw string) endpoint {
+	t.Helper()
+	var e endpoint
+	if err := e.UnmarshalText([]byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+	return e
 }

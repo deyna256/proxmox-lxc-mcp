@@ -12,7 +12,10 @@ format $mode="":
       --check) flag=-l ;;
       *) exit 2 ;;
     esac
-    files=$(git ls-files -z --cached --others --exclude-standard -- '*.go' | xargs -0 -r gofmt "$flag" --)
+    files=$(git ls-files -z --cached --others --exclude-standard -- '*.go' |
+      while IFS= read -r -d '' file; do
+        if [[ -f "$file" ]]; then printf '%s\0' "$file"; fi
+      done | xargs -0 -r gofmt "$flag" --)
     if [[ -n "$files" ]]; then
       echo "Run just format to format these files:"
       echo "$files"

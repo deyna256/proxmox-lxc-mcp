@@ -44,12 +44,8 @@ type storageInfo struct {
 }
 
 func openClient(c connection) (pve.Client, error) {
-	host, port, err := endpoint(c.URL)
-	if err != nil {
-		return nil, err
-	}
 	client, err := pve.NewClient(pve.Options{
-		Host: host, Port: port, Protocol: "https", ExecutionMode: pve.ExecutionModeRemote,
+		Host: c.URL.host, Port: c.URL.port, Protocol: "https", ExecutionMode: pve.ExecutionModeRemote,
 		APIToken: c.Token, Timeout: 15 * time.Second,
 		SSLOptions:    &pve.SSLOptions{VerifyMode: pve.SSLVerifyFull, VerifyHostname: true, CACert: c.CAFile},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -59,8 +55,6 @@ func openClient(c connection) (pve.Client, error) {
 	}
 	return client, nil
 }
-
-func allowed(list []string, name string) bool { return list == nil || slices.Contains(list, name) }
 
 func discover(ctx context.Context, client pve.Client, c connection, filter string) (inventory, error) {
 	result := inventory{Status: "completed", Nodes: []nodeInfo{}, Pools: []string{}}
@@ -79,7 +73,7 @@ func discover(ctx context.Context, client pve.Client, c connection, filter strin
 		if json.Unmarshal(row, &item) != nil || item.Node == "" {
 			return inventory{}, errors.New("invalid node response")
 		}
-		if item.Status != "online" || !allowed(c.Nodes, item.Node) || filter != "" && item.Node != filter {
+		if item.Status != "online" || !c.Nodes.allows(item.Node) || filter != "" && item.Node != filter {
 			continue
 		}
 		n := nodeInfo{Name: item.Node, Cores: item.MaxCPU, Memory: item.MaxMem, Used: item.Mem, Storages: []storageInfo{}, Bridges: []string{}}
@@ -91,7 +85,7 @@ func discover(ctx context.Context, client pve.Client, c connection, filter strin
 	if filter != "" && len(result.Nodes) == 0 {
 		return inventory{}, errors.New("node unavailable, omit node to list eligible nodes")
 	}
-	if c.Pools != nil && len(c.Pools) == 0 {
+	if c.Pools.deniesAll() {
 		return result, nil
 	}
 	groups, err := pools.New(client).ListPools(ctx, nil)
@@ -103,7 +97,7 @@ func discover(ctx context.Context, client pve.Client, c connection, filter strin
 		if json.Unmarshal(row, &p) != nil || p.PoolID == "" {
 			return inventory{}, errors.New("invalid pool response")
 		}
-		if allowed(c.Pools, p.PoolID) {
+		if c.Pools.allows(p.PoolID) {
 			result.Pools = append(result.Pools, p.PoolID)
 		}
 	}
@@ -119,7 +113,7 @@ func (n *nodeInfo) inspect(ctx context.Context, api nodes.Service, c connection)
 	if err := n.inspectStorage(ctx, api, c.Storages); err != nil {
 		return err
 	}
-	if c.Bridges != nil && len(c.Bridges) == 0 {
+	if c.Bridges.deniesAll() {
 		return nil
 	}
 	links, err := api.ListNetwork(ctx, n.Name, nil)
@@ -134,15 +128,15 @@ func (n *nodeInfo) inspect(ctx context.Context, api nodes.Service, c connection)
 		if json.Unmarshal(row, &link) != nil || link.Iface == "" {
 			return errors.New("invalid network response")
 		}
-		if (link.Type == "bridge" || link.Type == "OVSBridge") && link.Active.Bool() && allowed(c.Bridges, link.Iface) {
+		if (link.Type == "bridge" || link.Type == "OVSBridge") && link.Active.Bool() && c.Bridges.allows(link.Iface) {
 			n.Bridges = append(n.Bridges, link.Iface)
 		}
 	}
 	return nil
 }
 
-func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowedStores []string) error {
-	if allowedStores != nil && len(allowedStores) == 0 {
+func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowedStores allowlist) error {
+	if allowedStores.deniesAll() {
 		return nil
 	}
 
@@ -159,7 +153,7 @@ func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowe
 		if json.Unmarshal(row, &s) != nil || s.Storage == "" {
 			return errors.New("invalid storage response")
 		}
-		if !s.Active.Bool() || !s.Enabled.Bool() || !allowed(allowedStores, s.Storage) {
+		if !s.Active.Bool() || !s.Enabled.Bool() || !allowedStores.allows(s.Storage) {
 			continue
 		}
 		content := strings.Split(s.Content, ",")
