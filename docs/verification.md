@@ -100,3 +100,68 @@ versioned GHCR image and publishes the same archives on GitHub. On first
 publication check package visibility. Follow the README in a clean directory
 and run the image with `version` from a signed-out client. Confirm both
 versions match the tag before announcing the release.
+
+## Proxmox VE 8
+
+Keep deployments on 9.x. The server requires a 9.x node to create a
+container from an image or clone a template. This check is specific to those operations.
+Do not rely on it to prevent other writes on an 8.x node.
+
+### Disposable runs
+
+We ran the [same scenarios](#repeatable-scenarios) on one isolated VM
+before and after updating the PVE packages. All runs used directory
+storage and the same cached Debian 13.6 standard image. With the server
+at `adb0029`, `cluster_info` and an empty `lxc_list` worked on both
+versions. Both runs stopped at the `lxc_create` preview, before submission.
+
+To isolate the version check, a test-only build selected `8.4.` instead of
+`9.` in image placement and template cloning. No changes were made to
+the scenarios or their assertions. These results do not apply to a
+released binary.
+
+| PVE manager | pve-container | libpve-storage-perl | Test-only build |
+| --- | --- | --- | --- |
+| 8.4.0 | 5.2.6 | 8.3.6 | Preview passed. The PVE creation task reported `unsupported debian version '13.6'`. |
+| 8.4.21 | 5.3.6 | 8.3.8 | One full pass. The repeat failed to verify the clone. |
+
+On 8.4.21 with 2 GiB of VM memory the clone plan was rejected before
+submission. The node reported 554 MiB free after the rejection against
+a request for 768 MiB. The test did not capture the precise rejection
+reason. After increasing memory to 2,944 MiB, the first run after boot
+failed the inventory check. Once the node reported online and storage
+was active, the same test passed in 55.50 seconds. This included a full
+clone, ambiguous name handling, a denied update, a permitted memory
+change and disk growth.
+
+An immediate repeat failed after 31.86 seconds. PVE reported a successful
+clone task, but the server could not verify the runtime state on readback.
+This happened before the deliberate failure injection. The cause remains
+unknown. Keep 8.4.21 unsupported until verification is repeatable.
+
+We stopped the two stock runs and the 8.4.0 experiment after confirming
+no guest was created. Independent cleanup checks after all seven runs found
+both IDs free, an empty pool and no leftover test volumes, identities or
+ACLs. No live migration was attempted.
+
+### API comparison
+
+The [8.x API viewer](https://pve.proxmox.com/pve-docs-8/api-viewer/)
+lists 36 of the 37 method and path pairs in [the tracked API surface](../internal/schema/operations.txt).
+It has the migration POST but lacks `GET /nodes/{node}/lxc/{vmid}/migrate`.
+Without this preflight, `lxc_migrate` cannot confirm the destination,
+running state and HA dependencies before submitting a migration.
+The 8.x schema also omits fields such as `meta` in LXC configuration
+and `uid` in current status. A matching path alone does not establish
+compatible behaviour.
+
+To repeat the comparison from the repository root, expect a nonzero
+exit from `diff` when the schemas differ.
+
+```sh
+mkdir -p .local
+curl -fsSL https://pve.proxmox.com/pve-docs-8/api-viewer/apidoc.js -o .local/pve8.js
+just schema .local/pve8.js > .local/pve8.txt
+grep ' MISSING$' .local/pve8.txt
+diff -U0 internal/schema/baseline.txt .local/pve8.txt
+```

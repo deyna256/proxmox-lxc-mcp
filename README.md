@@ -13,7 +13,8 @@ snapshots, backups, templates, migration and deletion of stopped containers.
 
 ## Install
 
-Target Proxmox VE 9.x. Live checks covered 9.3.1 on a single node with
+Target Proxmox VE 9.x. [Proxmox VE 8.x](docs/verification.md#proxmox-ve-8) is unsupported.
+Live checks covered 9.3.1 on a single node with
 directory storage. See [tested limits](docs/verification.md#tested-scope)
 before using other storage backends or cross-node operations.
 
