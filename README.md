@@ -65,6 +65,64 @@ connection name is required when several are configured. Capacity values
 use bytes. Storage capabilities reflect the visible content types
 `rootdir` and `vztmpl`. They do not guarantee permission to create guests.
 
+## Check access and register a client
+
+Run `./bin/proxmox-lxc-mcp doctor` with the environment above, or supply
+`--config /absolute/path/config.yaml`. The command checks each connection
+using GET requests only. It verifies TLS and token authentication, reads
+reported grants and lists visible online nodes, versions, storage support
+and bridge counts. A reported grant may apply to only part of the cluster.
+No write permissions are exercised. Missing `VM.Audit` or no visible online
+nodes prevent registration. Other missing grants are informational.
+
+Run `./bin/proxmox-lxc-mcp init` with the same options to repeat the checks
+and preview a new entry in each detected VS Code or Cursor user profile.
+Only `y` or `yes` saves it. Existing entries are never replaced. For
+conflicts, JSON with comments or missing profiles, merge the printed snippet
+manually. Saving reformats JSON. Run the installed binary, since `go run` creates a temporary executable.
+Keep the executable and config at stable
+paths and use absolute paths for CA files and audit logs.
+
+For [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+the environment-based stdio entry in the user profile's `mcp.json` looks
+like this. Replace the executable path and start the editor with the required
+environment variables. A YAML configuration uses `args` with `serve`,
+`--config` and the absolute file path instead.
+
+```json
+{
+  "servers": {
+    "proxmox-lxc-mcp": {
+      "type": "stdio",
+      "command": "/usr/local/bin/proxmox-lxc-mcp",
+      "env": {
+        "PROXMOX_URL": "${env:PROXMOX_URL}",
+        "PROXMOX_TOKEN": "${env:PROXMOX_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+For [Streamable HTTP](docs/architecture.md#transports-and-identity), run
+`serve --config /absolute/path/config.yaml` separately. Give the editor
+only its own client token in `PROXMOX_MCP_TOKEN`. The loopback entry for
+[Cursor](https://cursor.com/docs/context/mcp) in `~/.cursor/mcp.json` is
+shown below. For TLS, set `PROXMOX_MCP_URL` to the full HTTPS endpoint
+including `/mcp` and use `${env:PROXMOX_MCP_URL}` as the URL.
+
+```json
+{
+  "mcpServers": {
+    "proxmox-lxc-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8080/mcp",
+      "headers": {"Authorization": "Bearer ${env:PROXMOX_MCP_TOKEN}"}
+    }
+  }
+}
+```
+
 ## Inspect containers
 
 For a single connection, call `lxc_list` with
