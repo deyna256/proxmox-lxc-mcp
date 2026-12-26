@@ -66,7 +66,15 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
 	registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
-	if cfg.Mode == "full" || cfg.Mode == "safe" {
+	writable := cfg.Mode == "full" || cfg.Mode == "safe"
+	listAllowed := !applies(cfg.DisabledTools, "lxc_disk.list")
+	resizeAllowed := writable && !applies(cfg.DisabledTools, "lxc_disk.resize")
+	if listAllowed || resizeAllowed {
+		tool := &mcp.Tool{Name: "lxc_disk", Description: "List managed disks or grow one to an absolute size in GiB.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !resizeAllowed, DestructiveHint: new(resizeAllowed)}}
+		registerTool(server, clients, tool, diskTool)
+	}
+	if writable {
+		registerTool(server, clients, &mcp.Tool{Name: "lxc_update", Description: "Change only supplied container settings. Report pending changes without restarting.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, updateTool)
 		tool := &mcp.Tool{Name: "lxc_create", Description: "Create a container from an OS image or clone a template. Use dry_run to preview placement and downloads.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)}}
 		registerTool(server, clients, tool, func(ctx context.Context, t target, req *mcp.CallToolRequest, args createArgs) (*mcp.CallToolResult, writeResult, error) {
 			return t.write(ctx, req, &creation{target: t, args: args}, args.writeOptions)

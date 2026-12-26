@@ -135,14 +135,17 @@ func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string,
 		op.clone.update.Digest = &op.clone.digest
 		return "", api.UpdateLxcConfig(ctx, p.Node, id, &op.clone.update)
 	case "lxc_disk.resize":
-		kind = "resize"
-		raw, err = api.UpdateLxcResize(ctx, p.Node, id, &nodes.UpdateLxcResizeParams{Disk: "rootfs", Size: strconv.Itoa(r.Disk) + "G", Digest: &op.clone.digest})
+		return op.resize(ctx, p.Node, id, "rootfs", r.Disk, op.clone.digest)
 	case "lxc_power.start":
 		kind = "vzstart"
 		raw, err = api.CreateLxcStatusStart(ctx, p.Node, id, nil)
 	default:
 		return "", errors.New("unexpected creation step")
 	}
+	return op.taskResponse(p.Node, kind, id, raw, err)
+}
+
+func (t target) taskResponse(node, kind, id string, raw *json.RawMessage, err error) (string, error) {
 	if err != nil || raw == nil {
 		return "", errors.New("no task response")
 	}
@@ -150,7 +153,7 @@ func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string,
 	if json.Unmarshal(*raw, &task) != nil {
 		return "", errors.New("invalid task response")
 	}
-	ref, err := op.taskRef(p.Node, task)
+	ref, err := t.taskRef(node, task)
 	if err != nil || ref.kind != kind || ref.id != id {
 		return "", errTaskUnavailable
 	}

@@ -33,6 +33,8 @@ type writeOptions struct {
 }
 
 type writeResult struct {
+	Disks          []volume          `json:"disks,omitempty"`
+	Restart        *bool             `json:"restart_required,omitempty"`
 	Observed       *containerDetails `json:"observed,omitempty"`
 	Connection     string            `json:"connection"`
 	Node           string            `json:"node"`

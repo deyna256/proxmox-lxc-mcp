@@ -54,8 +54,12 @@ func value[T any](p *T, fallback T) T {
 
 var labelPattern = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
+func validHostname(name string) bool {
+	return len(name) <= 253 && !slices.ContainsFunc(strings.Split(name, "."), func(s string) bool { return !labelPattern.MatchString(s) })
+}
+
 func (a createArgs) resolve(cfg *config, c connection) (preset, error) {
-	if len(a.Hostname) > 253 || slices.ContainsFunc(strings.Split(a.Hostname, "."), func(s string) bool { return !labelPattern.MatchString(s) }) {
+	if !validHostname(a.Hostname) {
 		return preset{}, errors.New("invalid hostname")
 	}
 	if a.VMID != nil && (*a.VMID < 100 || *a.VMID > 999999999) {

@@ -69,7 +69,7 @@ func visibleContainers(ctx context.Context, t target, node string) ([]containerI
 	return items, nil
 }
 
-func (c *containerInfo) refresh(ctx context.Context, client pve.Client) error {
+func (c *containerInfo) refresh(ctx context.Context, client pve.Client, renamedTo *string) error {
 	path := fmt.Sprintf("/nodes/%s/lxc/%d/status/current", url.PathEscape(c.Node), c.ID)
 	raw, err := client.GetBytesCtx(ctx, path, nil)
 	var response struct {
@@ -86,7 +86,7 @@ func (c *containerInfo) refresh(ctx context.Context, client pve.Client) error {
 	}
 	state := response.Data
 	id, err := state.VMID.Int64()
-	if err != nil || id != c.ID || state.Status == "" || state.Name != nil && c.Name != "" && *state.Name != c.Name {
+	if err != nil || id != c.ID || state.Status == "" || state.Name != nil && c.Name != "" && *state.Name != c.Name && (renamedTo == nil || *state.Name != *renamedTo) {
 		return invalid
 	}
 	// Cluster inventory may not have cached the name of a new guest yet.

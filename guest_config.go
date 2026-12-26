@@ -17,16 +17,19 @@ import (
 // Raw config retains indexed fields such as mp0 and net1 which the generated
 // response struct does not capture. Never return the raw values to the client.
 type guestConfig struct {
-	Digest, Hostname, Lock         string
-	Template, Unprivileged, Onboot pve.PVEBool
-	Cores, Memory, Swap            int
-	Volumes                        []volume
-	Bridges                        []string
+	volumeSpecs                               map[string]string
+	Digest, Hostname, Lock, Description, Tags string
+	Template, Unprivileged, Onboot            pve.PVEBool
+	Cores, Memory, Swap                       int
+	Volumes                                   []volume
+	Bridges                                   []string
 }
 
 type volume struct {
-	Key, Store string
-	Bytes      int64
+	Key   string `json:"disk"`
+	Store string `json:"storage"`
+	Mount string `json:"mount_path"`
+	Bytes int64  `json:"size_bytes"`
 }
 
 var indexedSetting = regexp.MustCompile(`^(mp|net|dev)[0-9]+$`)
@@ -57,14 +60,29 @@ func parseVolume(key, spec string) (volume, error) {
 		return volume{}, invalid
 	}
 	bytes := count << (10 * (unit + 1))
-	return volume{key, store, int64(bytes)}, nil
+	mount := property(spec, "mp")
+	if key == "rootfs" {
+		mount = "/"
+	}
+	if !strings.HasPrefix(mount, "/") {
+		return volume{}, invalid
+	}
+	return volume{Key: key, Store: store, Mount: mount, Bytes: int64(bytes)}, nil
 }
 
 func (t target) guestConfig(ctx context.Context, node string, id int64) (guestConfig, error) {
+	return t.readConfig(ctx, node, id, true)
+}
+
+func (t target) readConfig(ctx context.Context, node string, id int64, current bool) (guestConfig, error) {
 	path := fmt.Sprintf("/nodes/%s/lxc/%d/config", url.PathEscape(node), id)
-	raw, err := t.client.GetBytesCtx(ctx, path, map[string]any{"current": 1})
+	var query map[string]any
+	if current {
+		query = map[string]any{"current": 1}
+	}
+	raw, err := t.client.GetBytesCtx(ctx, path, query)
 	var response struct{ Data json.RawMessage }
-	cfg := guestConfig{Memory: 512, Swap: 512}
+	cfg := guestConfig{volumeSpecs: map[string]string{}, Memory: 512, Swap: 512}
 	var fields map[string]json.RawMessage
 	if err != nil || json.Unmarshal(raw, &response) != nil || json.Unmarshal(response.Data, &cfg) != nil || json.Unmarshal(response.Data, &fields) != nil || cfg.Digest == "" || cfg.Lock != "" {
 		return guestConfig{}, errors.New("cannot establish an unlocked guest configuration")
@@ -90,6 +108,7 @@ func (t target) guestConfig(ctx context.Context, node string, id int64) (guestCo
 			if err != nil {
 				return guestConfig{}, err
 			}
+			cfg.volumeSpecs[key] = spec
 			cfg.Volumes = append(cfg.Volumes, v)
 		}
 	}

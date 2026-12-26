@@ -223,7 +223,7 @@ connections:
 	t.Cleanup(cleanup)
 	client := testSession(t, srv, nil, nil)
 	tools, err := client.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 4 {
+	if err != nil || len(tools.Tools) != 6 {
 		t.Fatalf("disabled tool discovery: %v", err)
 	}
 	for _, tool := range tools.Tools {
