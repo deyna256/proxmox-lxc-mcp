@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 )
@@ -112,7 +113,7 @@ func (op *backupChange) Plan(ctx context.Context) (policy.Plan, error) {
 	return op.planRestore(ctx, n, p)
 }
 
-func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p policy.Plan) (policy.Plan, error) {
+func (op *backupChange) planRestore(ctx context.Context, n proxmox.Node, p policy.Plan) (policy.Plan, error) {
 	a := op.args
 	conn := op.gate.cfg.Connections[op.name]
 	var err error
@@ -142,7 +143,7 @@ func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p policy.Pl
 	}
 	api := nodes.New(op.client)
 	if !a.Overwrite && p.Pool != "" {
-		pools, err := visiblePools(ctx, op.client, conn.Pools)
+		pools, err := proxmox.VisiblePools(ctx, op.client, conn.Pools)
 		if err != nil || !slices.Contains(pools, p.Pool) {
 			return policy.Plan{}, errors.New("select an eligible pool using cluster_info")
 		}
@@ -161,7 +162,7 @@ func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p policy.Pl
 	op.saved = saved
 	p.Digest += fmt.Sprintf(":%x", sha256.Sum256(*raw))
 	p.After = saved.allocation(n.Cores)
-	if !n.fits(p.After.Cores, p.After.Memory) {
+	if !n.Fits(p.After.Cores, p.After.Memory) {
 		return policy.Plan{}, errors.New("insufficient destination capacity")
 	}
 	var required int64
@@ -171,11 +172,11 @@ func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p policy.Pl
 		}
 		required += v.Bytes
 	}
-	if len(stores(n, "rootdir", a.Storage, required)) == 0 {
+	if len(n.Stores("rootdir", a.Storage, required)) == 0 {
 		return policy.Plan{}, errors.New("select destination storage with sufficient space")
 	}
 	if len(saved.Bridges) > 0 {
-		if err := n.inspectBridges(ctx, api, conn.Bridges); err != nil {
+		if err := n.InspectBridges(ctx, api, conn.Bridges); err != nil {
 			return policy.Plan{}, err
 		}
 		for _, b := range saved.Bridges {

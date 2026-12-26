@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -61,10 +62,14 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 		if err != nil {
 			return inventory{}, err
 		}
-		info, err := discover(ctx, t.client, conn, args.Node)
-		info.Connection = t.name
-		info.Presets = append([]string{}, presets...)
-		return info, err
+		info, err := proxmox.Discover(ctx, t.client, conn.Scope, args.Node)
+		if err != nil {
+			return inventory{}, err
+		}
+		return inventory{
+			Status: "completed", Connection: t.name, Presets: append([]string{}, presets...),
+			Nodes: info.Nodes, Pools: info.Pools,
+		}, nil
 	})
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)

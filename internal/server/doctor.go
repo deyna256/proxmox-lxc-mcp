@@ -10,6 +10,8 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
+
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/access"
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	pveerrors "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/errors"
@@ -75,7 +77,7 @@ func checkConnection(ctx context.Context, c connection, out io.Writer) error {
 			fmt.Fprintf(out, "No %s grant reported\n", priv)
 		}
 	}
-	info, err := discover(ctx, client, c, "")
+	info, err := proxmox.Discover(ctx, client, c.Scope, "")
 	if err != nil {
 		return errors.Join(missing, err)
 	}

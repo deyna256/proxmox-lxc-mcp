@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"errors"
 	"fmt"
@@ -85,7 +86,7 @@ func templateTool(ctx context.Context, t target, req *mcp.CallToolRequest, a tem
 func (t target) templateSources(ctx context.Context, a templateArgs) ([]templateSource, error) {
 	c := t.gate.cfg.Connections[t.name]
 	api := nodes.New(t.client)
-	ns, err := onlineNodes(ctx, api, c, a.Node)
+	ns, err := proxmox.OnlineNodes(ctx, api, c.Nodes, a.Node)
 	if err != nil {
 		return nil, err
 	}
@@ -99,10 +100,10 @@ func (t target) templateSources(ctx context.Context, a templateArgs) ([]template
 			items = append(items, rows...)
 			continue
 		}
-		if err := n.inspectStorage(ctx, api, c.Storages); err != nil {
+		if err := n.InspectStorage(ctx, api, c.Storages); err != nil {
 			return nil, err
 		}
-		for _, store := range stores(n, "vztmpl", a.Storage, 0) {
+		for _, store := range n.Stores("vztmpl", a.Storage, 0) {
 			rows, err := t.localImages(ctx, n.Name, store, "")
 			if err != nil {
 				return nil, err

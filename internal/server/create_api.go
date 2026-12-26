@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/cluster"
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
@@ -91,7 +92,7 @@ func (t target) catalogue(ctx context.Context, node, want string) ([]templateSou
 	return found, nil
 }
 
-func (t target) catalogueImage(ctx context.Context, n nodeInfo, storage, want string, reserve int64) (string, error) {
+func (t target) catalogueImage(ctx context.Context, n proxmox.Node, storage, want string, reserve int64) (string, error) {
 	items, err := t.catalogue(ctx, n.Name, want)
 	if err != nil {
 		return "", err
@@ -101,7 +102,7 @@ func (t target) catalogueImage(ctx context.Context, n nodeInfo, storage, want st
 	}
 	// Catalogue size is optional. Recheck root storage after downloading.
 	required := max(items[0].Size, 1) + reserve
-	if required < 0 || len(stores(n, "vztmpl", storage, required)) == 0 {
+	if required < 0 || len(n.Stores("vztmpl", storage, required)) == 0 {
 		return "", errors.New("insufficient space for image and disk")
 	}
 	return storage + ":vztmpl/" + items[0].Image, nil

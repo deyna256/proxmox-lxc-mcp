@@ -191,7 +191,7 @@ func (t target) listBackups(ctx context.Context, a backupArgs) (backupResult, er
 		}
 	}
 	items := []backupInfo{}
-	for _, store := range stores(n, "backup", a.Storage, 0) {
+	for _, store := range n.Stores("backup", a.Storage, 0) {
 		rows, err := t.archives(ctx, n.Name, store)
 		if err != nil {
 			return backupResult{}, err

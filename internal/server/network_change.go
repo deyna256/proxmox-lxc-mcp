@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -69,9 +70,9 @@ func (op *networkChange) Plan(ctx context.Context) (policy.Plan, error) {
 	p := state.Plan
 	op.hostname = state.current.Hostname
 	conn := op.gate.cfg.Connections[op.name]
-	n := nodeInfo{Name: p.Node}
+	n := proxmox.Node{Name: p.Node}
 	if op.args.Action != "remove" {
-		if err := n.inspectBridges(ctx, nodes.New(op.client), conn.Bridges); err != nil {
+		if err := n.InspectBridges(ctx, nodes.New(op.client), conn.Bridges); err != nil {
 			return policy.Plan{}, err
 		}
 	}

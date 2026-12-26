@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/deyna256/proxmox-lxc-mcp/internal/policy"
+	"github.com/deyna256/proxmox-lxc-mcp/internal/proxmox"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -150,7 +151,7 @@ func (op *creation) Plan(ctx context.Context) (policy.Plan, error) {
 	if err != nil {
 		return policy.Plan{}, err
 	}
-	info, err := discover(ctx, op.client, c, r.Node)
+	info, err := proxmox.Discover(ctx, op.client, c.Scope, r.Node)
 	if err != nil {
 		return policy.Plan{}, err
 	}
@@ -211,39 +212,29 @@ func (op *creation) Plan(ctx context.Context) (policy.Plan, error) {
 	return plan, nil
 }
 
-func stores(n nodeInfo, kind, want string, required int64) []string {
-	var result []string
-	for _, s := range n.Storages {
-		if (want == "" || s.Name == want) && s.Available >= required && slices.Contains(s.Content, kind) {
-			result = append(result, s.Name)
-		}
-	}
-	return result
-}
-
 type placement struct {
-	node                 nodeInfo
+	node                 proxmox.Node
 	roots                []string
 	store, image, digest string
 }
 
-func (op *creation) place(ctx context.Context, nodes []nodeInfo, r preset, auto bool) (placement, error) {
+func (op *creation) place(ctx context.Context, nodes []proxmox.Node, r preset, auto bool) (placement, error) {
 	if !osAlias.MatchString(r.OS) && !imageName.MatchString(r.OS) {
 		return placement{}, errors.New("supply an OS alias or exact template archive")
 	}
 	var choices []placement
 	for _, n := range nodes {
-		if !strings.HasPrefix(n.Version, "9.") || !n.fits(r.Cores, r.Memory) {
+		if !strings.HasPrefix(n.Version, "9.") || !n.Fits(r.Cores, r.Memory) {
 			continue
 		}
-		roots := stores(n, "rootdir", r.Storage, int64(r.Disk)<<30)
+		roots := n.Stores("rootdir", r.Storage, int64(r.Disk)<<30)
 		if len(roots) == 0 || len(n.Bridges) == 0 && op.args.Networks == nil {
 			continue
 		}
 		if slices.ContainsFunc(op.args.Networks, func(net network) bool { return net.Bridge != "" && !slices.Contains(n.Bridges, net.Bridge) }) {
 			continue
 		}
-		for _, store := range stores(n, "vztmpl", r.TemplateStorage, 0) {
+		for _, store := range n.Stores("vztmpl", r.TemplateStorage, 0) {
 			p := placement{node: n, roots: roots, store: store}
 			images, err := op.localImages(ctx, n.Name, store, r.OS)
 			if err != nil {
@@ -273,8 +264,4 @@ func (op *creation) place(ctx context.Context, nodes []nodeInfo, r preset, auto 
 		return placement{}, errors.New("select one eligible Proxmox VE 9 node and template_storage using cluster_info")
 	}
 	return choices[0], nil
-}
-
-func (n nodeInfo) fits(cores, memory int) bool {
-	return n.Cores > 0 && n.Cores >= cores && n.Used != nil && *n.Used >= 0 && n.Memory >= *n.Used && (n.Memory-*n.Used)>>20 >= int64(memory)
 }
