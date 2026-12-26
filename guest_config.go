@@ -17,14 +17,14 @@ import (
 // Raw config retains indexed fields such as mp0 and net1 which the generated
 // response struct does not capture. Never return the raw values to the client.
 type guestConfig struct {
-	networks                                   map[string]netFields
-	Unused                                     []volume
-	volumeSpecs                                map[string]string
-	Digest, Hostname, Lock, Description, Tags  string
-	Protection, Template, Unprivileged, Onboot pve.PVEBool
-	Cores, Memory, Swap                        int
-	Volumes                                    []volume
-	Bridges                                    []string
+	networks                                        map[string]netFields
+	Unused                                          []volume
+	volumeSpecs                                     map[string]string
+	Digest, Hostname, Lock, Description, Tags, Meta string
+	Protection, Template, Unprivileged, Onboot      pve.PVEBool
+	Cores, Memory, Swap                             int
+	Volumes                                         []volume
+	Bridges                                         []string
 }
 
 type volume struct {

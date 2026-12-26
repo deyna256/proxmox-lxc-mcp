@@ -164,7 +164,8 @@ func (cfg config) authorize(name string, p changePlan) (bool, error) {
 	if (before.Privileged || after.Privileged) && !c.AllowPrivileged {
 		return false, errors.New("privileged containers disabled")
 	}
-	if err := c.Limits.check(after); err != nil {
+	// Removing an archive does not allocate guest resources.
+	if err := c.Limits.check(after); err != nil && !(len(p.Steps) == 1 && p.Steps[0].Action == "lxc_backup.delete") {
 		return false, err
 	}
 	disruptive := p.Overwrite || before.Privileged != after.Privileged ||
