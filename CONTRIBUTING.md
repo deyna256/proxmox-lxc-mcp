@@ -6,7 +6,7 @@ Separate proposals from agreed behaviour and shipped features.
 
 ## Issues
 
-Search existing issues first. Use a short title and the [issue template](.github/ISSUE_TEMPLATE/issue.md).
+Search existing issues first. Use a short title and the [issue template](https://github.com/deyna256/proxmox-lxc-mcp/blob/main/.github/ISSUE_TEMPLATE/issue.md).
 Explain the problem, who it affects and how to verify the fix. Include a small,
 sanitized reproduction for bugs. Never publish credentials or private cluster data.
 
@@ -81,7 +81,7 @@ Run `just ci` for the same checks as GitHub Actions. No cluster is required.
 
 Use `go test -race ./...` for concurrent code.
 
-Use the [pull request template](.github/pull_request_template.md). Describe
+Use the [pull request template](https://github.com/deyna256/proxmox-lxc-mcp/blob/main/.github/pull_request_template.md). Describe
 the outcome, link the issue with `Closes #42` when appropriate and report
 checks run, results and gaps. Update the contract alongside behaviour changes.
 
@@ -93,7 +93,7 @@ on the latest commit. Maintainers merge after review and required checks pass.
 
 ## Upstream checks
 
-Dependabot checks Go modules and GitHub Actions weekly. Review each update
+Dependabot checks Go modules, Docker base images and GitHub Actions weekly. Review each update
 and run the normal PR checks. No dependency or schema update merges automatically.
 
 The weekly Proxmox API comparison also supports manual dispatch. Run

@@ -67,3 +67,16 @@ schema-check:
 # Requires MCP Inspector on PATH. Uses local fixtures only.
 test-release:
     go test -tags release -count=1 -timeout 4m -run '^TestRelease$' -v .
+
+# Check the release archives and build the image from the Linux amd64 archive.
+check-package version image:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    (cd dist && sha256sum -c checksums.txt)
+    tar -xzf "dist/proxmox-lxc-mcp_{{version}}_linux_amd64.tar.gz" -C "$tmp"
+    expected="proxmox-lxc-mcp {{version}}"
+    test "$("$tmp/proxmox-lxc-mcp" version)" = "$expected"
+    docker build -f Dockerfile -t "{{image}}" "$tmp"
+    test "$(docker run --rm "{{image}}" version)" = "$expected"

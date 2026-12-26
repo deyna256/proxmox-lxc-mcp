@@ -77,3 +77,26 @@ now retries missing inventory after a completed create or clone for up to
 ten seconds within the request deadline. It never resubmits the write.
 A fixture exercises five delayed reads. Both final live runs saw the clone
 on the first read.
+
+## Package and publish
+
+On Linux amd64 with Docker, GNU coreutils and GoReleaser 2.20.7,
+build a snapshot without publishing. This replaces the generated `dist/`.
+
+```sh
+goreleaser check
+goreleaser release --snapshot --clean --skip=publish
+just check-package "dev-$(git rev-parse --short=7 HEAD)" proxmox-lxc-mcp:check
+```
+
+The check verifies archive checksums, extracts the Linux amd64 package
+into a new directory, builds the Docker image from that copy and checks
+both versions. Other platforms are cross-compiled only.
+
+After CI, client and disposable checks pass on the approved main commit,
+push its approved stable tag (for example `v0.1.0`). The release workflow
+checks the tag against main, repeats CI and packaging checks, pushes the
+versioned GHCR image and publishes the same archives on GitHub. On first
+publication check package visibility. Follow the README in a clean directory
+and run the image with `version` from a signed-out client. Confirm both
+versions match the tag before announcing the release.
