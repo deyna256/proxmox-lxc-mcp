@@ -67,6 +67,8 @@ and status only.
 Supply an ID or an exact hostname. Ambiguous names return an error with
 visible IDs and nodes. The server verifies runtime state directly on the
 selected node. The same allocation fields appear under `container`.
+For CPU, memory and disk, node values take precedence. If the node omits
+a value, the server uses the cluster inventory for that field.
 
 ```json
 {"connection":"lab","name":"dev-api","node":"pve1","fields":["current","pending"]}

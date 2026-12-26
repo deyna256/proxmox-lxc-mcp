@@ -1,25 +1,18 @@
 package main
 
 import (
-	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
-
-	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/cluster"
-	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
-	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 )
 
 type lxcArgs struct {
 	clusterArgs
 	Detail string   `json:"detail,omitempty" jsonschema:"compact (default) or full to include pool and tags."`
-	Fields []string `json:"fields,omitempty" jsonschema:"Select cores, memory_bytes, disk_bytes, pool or tags. lxc_get also supports current and pending. Identity and status are always returned."`
+	Fields []string `json:"fields,omitempty" jsonschema:"Select container fields from the output schema instead of detail. lxc_get also supports current and pending. Identity and status are always returned."`
 }
 
 type listArgs struct {
@@ -67,84 +60,70 @@ type containerDetails struct {
 	PendingDelete []string           `json:"pending_delete,omitempty"`
 }
 
-func (a lxcArgs) validate(get bool) error {
+type projection struct {
+	cores, memory, disk, pool, tags bool
+	current, pending                bool
+}
+
+func (a lxcArgs) projection() (projection, error) {
 	if a.Detail != "" && a.Detail != "compact" && a.Detail != "full" {
-		return errors.New("detail must be compact or full")
+		return projection{}, errors.New("detail must be compact or full")
 	}
+	if a.Fields == nil {
+		full := a.Detail == "full"
+		return projection{cores: true, memory: true, disk: true, pool: full, tags: full}, nil
+	}
+	var fields projection
 	for _, field := range a.Fields {
 		switch field {
-		case "id", "name", "node", "status", "cores", "memory_bytes", "disk_bytes", "pool", "tags":
-			continue
-		case "current", "pending":
-			if get {
-				continue
-			}
+		case "id", "name", "node", "status":
+		case "cores":
+			fields.cores = true
+		case "memory_bytes":
+			fields.memory = true
+		case "disk_bytes":
+			fields.disk = true
+		case "pool":
+			fields.pool = true
+		case "tags":
+			fields.tags = true
+		case "current":
+			fields.current = true
+		case "pending":
+			fields.pending = true
+		default:
+			return projection{}, errors.New("unsupported field for this tool")
 		}
-		return errors.New("unsupported field for this tool")
 	}
-	return nil
+	return fields, nil
 }
 
-func (a lxcArgs) wants(field string) bool {
-	if a.Fields != nil {
-		return slices.Contains(a.Fields, field)
-	}
-	return a.Detail == "full" || field != "pool" && field != "tags"
-}
-
-func (a lxcArgs) project(c containerInfo) containerInfo {
-	if !a.wants("cores") {
+func (fields projection) project(c containerInfo) containerInfo {
+	if !fields.cores {
 		c.Cores = 0
 	}
-	if !a.wants("memory_bytes") {
+	if !fields.memory {
 		c.Memory = 0
 	}
-	if !a.wants("disk_bytes") {
+	if !fields.disk {
 		c.Disk = 0
 	}
-	if !a.wants("pool") {
+	if !fields.pool {
 		c.Pool = ""
 	}
-	if !a.wants("tags") {
+	if !fields.tags {
 		c.Tags = nil
 	}
 	return c
 }
 
-func visibleContainers(ctx context.Context, t target, node string) ([]containerInfo, error) {
-	kind := "vm"
-	rows, err := cluster.New(t.client).ListResources(ctx, &cluster.ListResourcesParams{Type: &kind})
-	if err != nil {
-		return nil, errors.New("cannot list containers, check cluster access")
-	}
-	var items []containerInfo
-	for _, row := range *rows {
-		var r struct {
-			Type, Node, Name, Pool, Status, Tags string
-			VMID, MaxCPU, MaxMem, MaxDisk        pve.PVEInt
-		}
-		if json.Unmarshal(row, &r) != nil {
-			return nil, errors.New("invalid cluster resource response")
-		}
-		if r.Type != "lxc" || !t.policy.Nodes.allows(r.Node) || !t.policy.Pools.allows(r.Pool) || node != "" && node != r.Node {
-			continue
-		}
-		if r.VMID <= 0 || r.Node == "" || r.Status == "" {
-			return nil, errors.New("incomplete container identity or status")
-		}
-		items = append(items, containerInfo{
-			ID: int64(r.VMID), Name: r.Name, Node: r.Node, Status: r.Status, Pool: r.Pool,
-			Cores: int64(r.MaxCPU), Memory: int64(r.MaxMem), Disk: int64(r.MaxDisk),
-			Tags: strings.FieldsFunc(r.Tags, func(ch rune) bool { return ch == ';' || ch == ',' }),
-		})
-	}
-	slices.SortFunc(items, func(a, b containerInfo) int { return cmp.Compare(a.ID, b.ID) })
-	return items, nil
-}
-
 func listLXC(ctx context.Context, t target, a listArgs) (containerPage, error) {
-	if err := a.validate(false); err != nil {
+	fields, err := a.projection()
+	if err != nil {
 		return containerPage{}, err
+	}
+	if fields.current || fields.pending {
+		return containerPage{}, errors.New("configuration fields require lxc_get")
 	}
 	limit := 50
 	if a.Limit != nil {
@@ -178,36 +157,31 @@ func listLXC(ctx context.Context, t target, a listArgs) (containerPage, error) {
 			page.NextOffset = a.Offset + limit
 			break
 		}
-		page.Items = append(page.Items, a.project(c))
+		page.Items = append(page.Items, fields.project(c))
 	}
 	return page, nil
 }
 
 func getLXC(ctx context.Context, t target, a getArgs) (containerDetails, error) {
-	if err := a.validate(true); err != nil {
+	fields, err := a.projection()
+	if err != nil {
 		return containerDetails{}, err
+	}
+	if a.Fields == nil {
+		fields.current, fields.pending = true, true
 	}
 	c, err := a.resolve(ctx, t)
 	if err != nil {
 		return containerDetails{}, err
 	}
-	api := nodes.New(t.client)
-	id := strconv.FormatInt(c.ID, 10)
-	state, err := api.ListLxcStatusCurrent(ctx, c.Node, id)
-	if err != nil || int64(state.Vmid) != c.ID || state.Status == "" || state.Name != nil && *state.Name != c.Name {
-		return containerDetails{}, errors.New("cannot verify runtime state, refresh lxc_list")
-	}
-	c.Status = state.Status
-	result := containerDetails{Status: "completed", Connection: t.name, Container: a.project(c)}
-	if !a.wants("current") && !a.wants("pending") {
-		return result, nil
-	}
-	rows, err := api.ListLxcPending(ctx, c.Node, id)
-	if err != nil {
-		return containerDetails{}, errors.New("cannot inspect pending configuration")
-	}
-	if err := result.settings(*rows, a); err != nil {
+	if err := c.refresh(ctx, t.client); err != nil {
 		return containerDetails{}, err
+	}
+	result := containerDetails{Status: "completed", Connection: t.name, Container: fields.project(c)}
+	if fields.current || fields.pending {
+		if err := result.readSettings(ctx, t.client, fields); err != nil {
+			return containerDetails{}, err
+		}
 	}
 	return result, nil
 }
@@ -239,54 +213,4 @@ func (a getArgs) resolve(ctx context.Context, t target) (containerInfo, error) {
 		return containerInfo{}, errors.New("ambiguous container, select an id or node: " + strings.Join(choices, ", "))
 	}
 	return matches[0], nil
-}
-
-// Proxmox returns the effective value and the pending replacement together.
-// Only expose known scalar settings. Raw mount and network strings can contain
-// host paths and identifiers outside the caller's resource allowlists.
-func (d *containerDetails) settings(rows []json.RawMessage, a getArgs) error {
-	current, pending := map[string]string{}, map[string]string{}
-	if a.wants("current") {
-		d.Current = &current
-	}
-	if a.wants("pending") {
-		d.Pending = &pending
-	}
-	for _, row := range rows {
-		var entry struct {
-			Key            string
-			Value, Pending any
-			Delete         pve.PVEInt
-		}
-		if json.Unmarshal(row, &entry) != nil || entry.Key == "" {
-			return errors.New("invalid container setting")
-		}
-		switch entry.Key {
-		case "hostname", "cores", "memory", "swap", "onboot", "unprivileged", "cpulimit", "cpuunits", "arch", "ostype", "protection", "tags":
-		default:
-			if d.Pending != nil && (entry.Pending != nil || entry.Delete != 0) {
-				d.OtherPending = true
-			}
-			continue
-		}
-		for _, value := range []any{entry.Value, entry.Pending} {
-			switch value.(type) {
-			case nil, string, float64, bool:
-			default:
-				return errors.New("expected a scalar container setting")
-			}
-		}
-		if entry.Value != nil {
-			current[entry.Key] = fmt.Sprint(entry.Value)
-		}
-		if entry.Delete != 0 {
-			if d.Pending != nil {
-				d.PendingDelete = append(d.PendingDelete, entry.Key)
-			}
-		} else if entry.Pending != nil {
-			pending[entry.Key] = fmt.Sprint(entry.Pending)
-		}
-	}
-	slices.Sort(d.PendingDelete)
-	return nil
 }

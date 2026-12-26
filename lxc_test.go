@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -16,6 +18,11 @@ func TestLXC(t *testing.T) {
 	if testing.Short() {
 		t.Skip("uses a local HTTPS server")
 	}
+	const (
+		invalidInventoryID = 1
+		invalidRuntimeID   = 2
+	)
+	var badID atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			t.Errorf("unexpected method %s", r.Method)
@@ -28,17 +35,23 @@ func TestLXC(t *testing.T) {
 			}
 			data = `[
    {"type":"lxc","vmid":305,"name":"dev","node":"b","pool":"lab","status":"running","tags":"blue;ci","maxcpu":4},
-   {"type":"qemu","vmid":101,"name":"dev","node":"a","pool":"lab","status":"running"},
-   {"type":"lxc","vmid":102,"name":"dev","node":"hidden","pool":"lab","status":"running"},
+   {"type":"qemu","tags":["unexpected"],"vmid":101,"name":"dev","node":"a","pool":"lab","status":"running"},
+   {"type":"lxc","vmid":102,"maxmem":{},"name":"dev","node":"hidden","pool":"lab","status":"running"},
    {"type":"lxc","vmid":103,"name":"dev","node":"a","pool":"private","status":"running"},
    {"type":"lxc","vmid":104,"name":"dev","node":"a","status":"running"},
    {"type":"lxc","vmid":105,"name":"dev-old","node":"a","pool":"lab","status":"stopped","tags":"ci-old"},
    {"type":"lxc","vmid":"220","name":"dev","node":"a","pool":"lab","status":"running","tags":"ci;blue","maxmem":536870912,"maxcpu":2}
    ]`
+			if badID.Load() == invalidInventoryID {
+				data = strings.Replace(data, `"vmid":"220"`, `"vmid":220.8`, 1)
+			}
 		case "/api2/json/nodes/a/lxc/220/status/current":
-			data = `{"vmid":220,"name":"dev","status":"stopped"}`
+			data = `{"vmid":220,"name":"dev","status":"stopped","cpus":4,"maxmem":1073741824,"maxdisk":4096}`
+			if badID.Load() == invalidRuntimeID {
+				data = strings.Replace(data, "220", "220.8", 1)
+			}
 		case "/api2/json/nodes/a/lxc/220/pending":
-			data = `[{"key":"memory","value":512,"pending":"1024"},{"key":"swap","value":"128","delete":2},{"key":"onboot","value":0,"pending":1},{"key":"password","value":"secret"},{"key":"description","pending":"secret"}]`
+			data = `[{"key":"memory","value":1024,"pending":"2048"},{"key":"swap","value":"128","delete":2},{"key":"onboot","value":0,"pending":1},{"key":"password","value":"secret"},{"key":"description","pending":"secret"}]`
 		default:
 			t.Errorf("unexpected path %s", r.URL.Path)
 			w.WriteHeader(404)
@@ -50,85 +63,123 @@ func TestLXC(t *testing.T) {
 	defer srv.Close()
 	c := connection{URL: testEndpoint(t, srv.URL), Token: "test@pve!id=secret", CAFile: testCA(t, srv), Nodes: allowlist{"a", "b"}, Pools: allowlist{"lab"}}
 	client := connect(t, config{Connections: map[string]connection{"lab": c}})
-	call := func(t *testing.T, tool, args string, wantError bool) map[string]any {
+	call := func(t *testing.T, tool, args string, dst any) string {
 		t.Helper()
 		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: json.RawMessage(args)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.IsError != wantError || len(result.Content) != 1 {
-			t.Fatalf("%s %s: %+v", tool, args, result.Content)
+		if len(result.Content) != 1 {
+			t.Fatalf("expected one content block, got %d", len(result.Content))
 		}
-		text := result.Content[0].(*mcp.TextContent).Text
+		block, ok := result.Content[0].(*mcp.TextContent)
+		if !ok {
+			t.Fatalf("unexpected content type %T", result.Content[0])
+		}
+		text := block.Text
 		for _, hidden := range []string{"secret", "hidden", "private"} {
 			if strings.Contains(text, hidden) {
 				t.Fatalf("disclosed restricted data: %s", text)
 			}
 		}
-		if wantError {
-			return map[string]any{"error": text}
+		if result.IsError != (dst == nil) {
+			t.Fatalf("%s %s: %s", tool, args, text)
 		}
-		var out map[string]any
+		if result.IsError {
+			return text
+		}
 		structured, err := json.Marshal(result.StructuredContent)
-		if err != nil || json.Unmarshal([]byte(text), &out) != nil || text != string(structured) {
-			t.Fatalf("mismatched results %s vs %#v", text, result.StructuredContent)
+		if err != nil || text != string(structured) {
+			t.Fatalf("mismatched results %s vs %s", text, structured)
 		}
-		if err := client.outputs[tool].Validate(out); err != nil {
+		var doc any
+		if err := json.Unmarshal(structured, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.outputs[tool].Validate(doc); err != nil {
 			t.Fatalf("%s output schema: %v", tool, err)
 		}
-		return out
+		if err := json.Unmarshal(structured, dst); err != nil {
+			t.Fatal(err)
+		}
+		return ""
 	}
 	t.Run("filter before paging", func(t *testing.T) {
-		all := call(t, "lxc_list", `{}`, false)
-		var ids []int
-		for _, item := range all["items"].([]any) {
-			ids = append(ids, int(item.(map[string]any)["id"].(float64)))
+		list := func(args string) containerPage {
+			t.Helper()
+			var page containerPage
+			call(t, "lxc_list", args, &page)
+			return page
 		}
-		if !reflect.DeepEqual(ids, []int{105, 220, 305}) {
+		var ids []int64
+		for _, item := range list(`{}`).Items {
+			ids = append(ids, item.ID)
+		}
+		if !slices.Equal(ids, []int64{105, 220, 305}) {
 			t.Fatalf("visible ids: %v", ids)
 		}
-		page := call(t, "lxc_list", `{"name":"de*","tag":"ci","status":"running","pool":"lab","limit":1,"fields":["memory_bytes"]}`, false)
-		items := page["items"].([]any)
-		first := items[0].(map[string]any)
-		if len(items) != 1 || first["id"] != 220.0 || first["memory_bytes"] != 536870912.0 || first["cores"] != nil || page["next_offset"] != 1.0 {
+		page := list(`{"name":"de*","tag":"ci","status":"running","pool":"lab","limit":1,"fields":["memory_bytes"]}`)
+		if len(page.Items) != 1 || page.Items[0].ID != 220 || page.Items[0].Memory != 536870912 || page.Items[0].Cores != 0 || page.NextOffset != 1 {
 			t.Fatal(page)
 		}
-		last := call(t, "lxc_list", `{"tag":"ci","offset":1,"detail":"full"}`, false)
-		if len(last["items"].([]any)) != 1 || last["items"].([]any)[0].(map[string]any)["id"] != 305.0 || last["next_offset"] != nil {
+		last := list(`{"tag":"ci","offset":1,"detail":"full"}`)
+		if len(last.Items) != 1 || last.Items[0].ID != 305 || last.NextOffset != 0 || last.Items[0].Pool != "lab" {
 			t.Fatal(last)
 		}
 		for _, args := range []string{`{"node":"b","status":"stopped"}`, `{"name":"web*"}`, `{"pool":"other"}`, `{"offset":3}`, `{"tag":"c"}`} {
-			if len(call(t, "lxc_list", args, false)["items"].([]any)) != 0 {
+			if len(list(args).Items) != 0 {
 				t.Errorf("expected empty page for %s", args)
 			}
 		}
 	})
 	t.Run("lookup and pending changes", func(t *testing.T) {
-		byID := call(t, "lxc_get", `{"id":220,"detail":"full"}`, false)
-		byName := call(t, "lxc_get", `{"name":"dev","node":"a","detail":"full"}`, false)
-		if !reflect.DeepEqual(byID, byName) || byID["container"].(map[string]any)["status"] != "stopped" {
+		var byID, byName, selected, compact, identity containerDetails
+		call(t, "lxc_get", `{"id":220}`, &compact)
+		if compact.Current == nil || compact.Pending == nil || compact.Container.Pool != "" {
+			t.Fatal(compact)
+		}
+		call(t, "lxc_get", `{"id":220,"fields":[]}`, &identity)
+		if identity.Current != nil || identity.Pending != nil || identity.Container.ID != 220 || identity.Container.Memory != 0 {
+			t.Fatal(identity)
+		}
+		call(t, "lxc_get", `{"id":220,"detail":"full"}`, &byID)
+		call(t, "lxc_get", `{"name":"dev","node":"a","detail":"full"}`, &byName)
+		if !reflect.DeepEqual(byID, byName) {
 			t.Fatal(byID, byName)
 		}
-		current := byID["current"].(map[string]any)
-		pending := byID["pending"].(map[string]any)
-		if byID["other_pending"] != true || current["memory"] != "512" || pending["memory"] != "1024" || current["onboot"] != "0" || byID["pending_delete"].([]any)[0] != "swap" {
+		c := byID.Container
+		if c.Status != "stopped" || c.Cores != 4 || c.Memory != 1073741824 || c.Disk != 4096 {
+			t.Fatalf("stale runtime values: %+v", c)
+		}
+		if !byID.OtherPending || byID.Current == nil || byID.Pending == nil || (*byID.Current)["memory"] != "1024" || (*byID.Pending)["memory"] != "2048" || (*byID.Current)["onboot"] != "0" || !slices.Equal(byID.PendingDelete, []string{"swap"}) {
 			t.Fatal(byID)
 		}
-		selected := call(t, "lxc_get", `{"id":220,"fields":["pending"]}`, false)
-		if selected["current"] != nil || selected["pending"] == nil || selected["pending_delete"] == nil {
+		call(t, "lxc_get", `{"id":220,"fields":["pending"]}`, &selected)
+		if selected.Current != nil || selected.Pending == nil || selected.PendingDelete == nil || selected.Container.Cores != 0 {
 			t.Fatal(selected)
 		}
 	})
+	t.Run("reject fractional IDs", func(t *testing.T) {
+		defer badID.Store(0)
+		badID.Store(invalidInventoryID)
+		if message := call(t, "lxc_list", `{}`, nil); !strings.Contains(message, "invalid container identity") {
+			t.Fatal(message)
+		}
+		badID.Store(invalidRuntimeID)
+		if message := call(t, "lxc_get", `{"id":220}`, nil); !strings.Contains(message, "verify runtime state") {
+			t.Fatal(message)
+		}
+	})
 	t.Run("reject ambiguous or invalid requests", func(t *testing.T) {
-		message := call(t, "lxc_get", `{"name":"dev"}`, true)["error"].(string)
+		message := call(t, "lxc_get", `{"name":"dev"}`, nil)
 		if message != "ambiguous container, select an id or node: 220 on a, 305 on b" {
 			t.Fatal(message)
 		}
 		for _, args := range []string{`{}`, `{"id":220,"name":"dev"}`, `{"id":102}`, `{"id":103}`, `{"id":104}`, `{"name":"dev*"}`, `{"id":0}`, `{"name":"dev","node":"b","connection":"other"}`} {
-			call(t, "lxc_get", args, true)
+			call(t, "lxc_get", args, nil)
 		}
-		for _, args := range []string{`{"limit":0}`, `{"limit":201}`, `{"offset":-1}`, `{"detail":"verbose"}`, `{"fields":["password"]}`} {
-			call(t, "lxc_list", args, true)
+		for _, args := range []string{`{"limit":0}`, `{"limit":201}`, `{"offset":-1}`, `{"detail":"verbose"}`, `{"fields":["current"]}`, `{"fields":["pending"]}`, `{"fields":["password"]}`} {
+			call(t, "lxc_list", args, nil)
 		}
 	})
 }
