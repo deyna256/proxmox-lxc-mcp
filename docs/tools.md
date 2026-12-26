@@ -330,6 +330,45 @@ To remove one archive, pass `action: "delete"` and the exact `backup`
 value returned by list. Protected archives cannot be removed. Safe mode
 requires approval for deletion and replacement.
 
+### lxc_template
+
+List local sources with `{"action":"list","node":"a"}`. Each item carries
+its node. An `image` source has an exact volume ID in `image`. A `template`
+source has a guest `id` and name. Filtering by `storage` returns images
+only. Use `{"action":"available","node":"a"}` to list official Proxmox
+catalogue filenames. Both lists support `limit` and `offset`.
+
+Download with `{"action":"download","node":"a","storage":"local","image":"debian-13"}`.
+Use a unique OS alias or official filename. An existing image is never
+intentionally replaced. The result includes the resolved image volume ID.
+For deletion, use the exact local ID and matching storage.
+
+```json
+{
+  "action": "delete",
+  "node": "a",
+  "storage": "local",
+  "image": "local:vztmpl/debian-13-standard_13.1-1_amd64.tar.zst",
+  "dry_run": true
+}
+```
+
+Deletion applies only to local image files. The server checks size and
+timestamp again after approval. Avoid concurrent file changes because the
+storage API has no conditional delete.
+
+Preview conversion with `{"action":"convert","id":220,"dry_run":true}`.
+The guest must be stopped, unprotected, outside HA management and free
+of snapshots. A converted guest keeps its ID and cannot start normally.
+Clone it to run a new container. Safe mode requires approval for conversion
+and image deletion.
+
+Some Proxmox versions start conversion without returning a task ID.
+The server checks inventory and guest configuration until it can verify
+the template or the deadline expires. With `wait: false`, check
+`lxc_template` list for the converted ID before cloning. Inspect the guest
+before retrying an unconfirmed conversion.
+
 ## Results
 
 Declare an MCP `outputSchema` and return matching `structuredContent` with

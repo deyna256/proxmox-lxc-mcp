@@ -74,12 +74,7 @@ func snapshotTool(ctx context.Context, t target, req *mcp.CallToolRequest, a sna
 		return nil, snapshotResult{}, err
 	}
 	page := snapshotResult{writeResult: writeResult{Connection: t.name, Node: c.Node, ID: c.ID, Status: "completed"}}
-	items := tree.items[min(offset, len(tree.items)):]
-	if len(items) > limit {
-		items = items[:limit]
-		page.NextOffset = offset + limit
-	}
-	page.Items = &items
+	page.Items, page.NextOffset = resultPage(tree.items, offset, limit)
 	return nil, page, nil
 }
 

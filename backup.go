@@ -124,23 +124,6 @@ func backupOwner(name string) int64 {
 	return id
 }
 
-func (t target) backupNode(ctx context.Context, node, storage string) (nodeInfo, error) {
-	c := t.gate.cfg.Connections[t.name]
-	api := nodes.New(t.client)
-	items, err := onlineNodes(ctx, api, c, node)
-	if err != nil || len(items) != 1 {
-		return nodeInfo{}, errors.New("select one online backup node")
-	}
-	n := items[0]
-	if err := n.inspectStorage(ctx, api, c.Storages); err != nil {
-		return nodeInfo{}, err
-	}
-	if len(stores(n, "backup", storage, 0)) == 0 {
-		return nodeInfo{}, errors.New("no eligible backup storage")
-	}
-	return n, nil
-}
-
 func (t target) archives(ctx context.Context, node, store string) ([]backupInfo, error) {
 	rows, err := nodes.New(t.client).ListStorageContent(ctx, node, store, &nodes.ListStorageContentParams{Content: new("backup")})
 	invalid := errors.New("cannot establish backup inventory")
@@ -182,7 +165,7 @@ func (t target) listBackups(ctx context.Context, a backupArgs) (backupResult, er
 		}
 		id, a.Node = c.ID, c.Node
 	}
-	n, err := t.backupNode(ctx, a.Node, a.Storage)
+	n, err := t.storageNode(ctx, a.Node, a.Storage, "backup")
 	if err != nil {
 		return backupResult{}, err
 	}
@@ -214,11 +197,6 @@ func (t target) listBackups(ctx context.Context, a backupArgs) (backupResult, er
 	})
 	page := backupResult{writeResult: writeResult{Connection: t.name, Node: n.Name, ID: id, Status: "completed"}}
 	offset, limit := value(a.Offset, 0), value(a.Limit, 50)
-	items = items[min(offset, len(items)):]
-	if len(items) > limit {
-		items = items[:limit]
-		page.NextOffset = offset + limit
-	}
-	page.Items = &items
+	page.Items, page.NextOffset = resultPage(items, offset, limit)
 	return page, nil
 }

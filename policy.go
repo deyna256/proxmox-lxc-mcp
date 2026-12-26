@@ -27,7 +27,7 @@ type step struct {
 // Only the adapter builds a plan. Steps contain safe descriptions of the
 // changes and consequences. The digest stays internal to the write path.
 type changePlan struct {
-	Previous, UID           string
+	Previous, UID, Image    string
 	VMID                    int64
 	Node, Destination, Pool string
 	Storages, Bridges       []string
@@ -141,13 +141,18 @@ func (cfg config) authorize(name string, p changePlan) (bool, error) {
 	if cfg.Mode != "safe" && cfg.Mode != "full" {
 		return false, errors.New("writes require safe or full mode")
 	}
-	if len(p.Steps) == 0 || p.Node == "" || p.VMID <= 0 {
+	// Standalone image operations affect a storage volume, not a guest.
+	imageOnly := len(p.Steps) == 1 && (p.Steps[0].Action == "lxc_template.download" || p.Steps[0].Action == "lxc_template.delete")
+	if imageOnly && (p.VMID != 0 || len(p.Storages) != 1 || p.Storages[0] == "" || p.Image == "") {
+		return false, errors.New("invalid image placement")
+	}
+	if len(p.Steps) == 0 || p.Node == "" || !imageOnly && p.VMID <= 0 {
 		return false, errors.New("incomplete write plan")
 	}
 	if slices.Contains(c.Protected, p.VMID) {
 		return false, errors.New("protected VMID")
 	}
-	if !c.Nodes.allows(p.Node) || p.Destination != "" && !c.Nodes.allows(p.Destination) || !c.Pools.allows(p.Pool) {
+	if !c.Nodes.allows(p.Node) || p.Destination != "" && !c.Nodes.allows(p.Destination) || !imageOnly && !c.Pools.allows(p.Pool) {
 		return false, errors.New("placement outside allowed scope")
 	}
 	for _, s := range p.Storages {
@@ -165,8 +170,10 @@ func (cfg config) authorize(name string, p changePlan) (bool, error) {
 		return false, errors.New("privileged containers disabled")
 	}
 	// Removing an archive does not allocate guest resources.
-	if err := c.Limits.check(after); err != nil && !(len(p.Steps) == 1 && p.Steps[0].Action == "lxc_backup.delete") {
-		return false, err
+	if !imageOnly && !(len(p.Steps) == 1 && p.Steps[0].Action == "lxc_backup.delete") {
+		if err := c.Limits.check(after); err != nil {
+			return false, err
+		}
 	}
 	disruptive := p.Overwrite || before.Privileged != after.Privileged ||
 		after.Cores < before.Cores || after.Memory < before.Memory || after.Swap < before.Swap

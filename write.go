@@ -12,6 +12,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// A successful asynchronous submission may have no task reference. Only
+// retry inventory reads while the adapter still expects a state change.
+var errAwaitInventory = errors.New("waiting for inventory")
+
 // Plan must only read and return client-safe errors. ApplyStep must submit only the indexed step and pass
 // its digest to Proxmox for conditional operations. Never retry a lost write.
 type mutation interface {
@@ -33,6 +37,7 @@ type writeOptions struct {
 }
 
 type writeResult struct {
+	Image           string            `json:"image,omitempty"`
 	Networks        *[]network        `json:"networks,omitempty"`
 	PendingNetworks []network         `json:"pending_networks,omitempty"`
 	PendingRemovals []string          `json:"pending_network_removals,omitempty"`
@@ -45,7 +50,7 @@ type writeResult struct {
 	Observed        *containerDetails `json:"observed,omitempty"`
 	Connection      string            `json:"connection"`
 	Node            string            `json:"node"`
-	ID              int64             `json:"id"`
+	ID              int64             `json:"id,omitempty"`
 	RemainingSteps  []string          `json:"remaining_steps,omitempty"`
 	Code            string            `json:"code,omitempty"`
 	Message         string            `json:"message,omitempty"`
@@ -74,7 +79,13 @@ func (g *writeGate) record(name string, p changePlan, decision, task string) err
 			names = append(names, s.Action)
 		}
 	}
-	event := map[string]any{"time": time.Now().UTC(), "caller": "stdio", "connection": name, "node": p.Node, "vmid": p.VMID, "actions": names, "decision": decision}
+	event := map[string]any{"time": time.Now().UTC(), "caller": "stdio", "connection": name, "node": p.Node, "actions": names, "decision": decision}
+	if p.VMID > 0 {
+		event["vmid"] = p.VMID
+	}
+	if p.Image != "" {
+		event["image"] = p.Image
+	}
 	if task != "" {
 		event["task_id"] = task
 	}
@@ -128,7 +139,7 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 		return deny(plan, err)
 	}
 	if opts.DryRun {
-		result := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Status: "preview", Steps: plan.Steps, Approval: checked.required}
+		result := writeResult{Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Status: "preview", Steps: plan.Steps, Approval: checked.required}
 		return nil, result, g.record(t.name, plan, "preview", "")
 	}
 	if checked.required {
@@ -166,7 +177,7 @@ func (t target) beforeStep(ctx context.Context, checked checkedPlan) error {
 
 func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wait bool) (*mcp.CallToolResult, writeResult, error) {
 	plan := checked.plan
-	out := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Steps: plan.Steps}
+	out := writeResult{Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Steps: plan.Steps}
 	for _, s := range plan.Steps {
 		out.RemainingSteps = append(out.RemainingSteps, s.Action)
 	}
@@ -183,7 +194,9 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 		task, err := op.ApplyStep(pve.WithRetries(ctx, 0), plan, i)
 		out.TaskID = task
 		out.Status = "completed"
-		if err != nil {
+		if errors.Is(err, errAwaitInventory) {
+			out.Status = "running"
+		} else if err != nil {
 			out.Status, out.Code, out.Message = "unknown", "submission_unknown", "Inspect state before retrying the write."
 		} else if task != "" {
 			out.Status = "running"
@@ -195,6 +208,16 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 			}
 		}
 		record()
+		if wait && out.Status == "running" && task == "" {
+			if err := awaitInventory(ctx, op, plan, i, &out); err != nil {
+				out.Status, out.Code, out.Message = "unknown", "verification_pending", "Inspect inventory before retrying. Proxmox returned no task ID."
+				record()
+				return toolFailure(out)
+			}
+			out.Status = "completed"
+			record()
+			continue
+		}
 		if wait && out.Status == "running" {
 			result := t.waitTask(ctx, plan.Node, task)
 			out.Status, out.Code, out.Message = result.Status, result.Code, result.Message
@@ -207,6 +230,9 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 		}
 		switch out.Status {
 		case "running":
+			if task == "" {
+				out.Message = "No task ID returned. Check the target in inventory before proceeding."
+			}
 			return nil, out, nil
 		case "completed":
 			if err := op.VerifyStep(ctx, plan, i, &out); err != nil {
@@ -223,6 +249,20 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 		}
 	}
 	return nil, out, nil
+}
+
+func awaitInventory(ctx context.Context, op mutation, p changePlan, i int, out *writeResult) error {
+	for {
+		err := op.VerifyStep(ctx, p, i, out)
+		if !errors.Is(err, errAwaitInventory) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }
 
 func (opts writeOptions) duration() (time.Duration, error) {

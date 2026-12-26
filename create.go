@@ -184,7 +184,11 @@ func (op *creation) Plan(ctx context.Context) (changePlan, error) {
 	image := place.image
 	download := image == ""
 	if download {
-		image, err = op.catalogueImage(ctx, n)
+		var reserve int64
+		if r.Storage == r.TemplateStorage {
+			reserve = int64(r.Disk) << 30
+		}
+		image, err = op.catalogueImage(ctx, n, r.TemplateStorage, r.OS, reserve)
 		if err != nil {
 			return changePlan{}, err
 		}
@@ -249,7 +253,7 @@ func (op *creation) place(ctx context.Context, nodes []nodeInfo, r preset, auto 
 					continue
 				}
 			case 1:
-				p.image = images[0]
+				p.image = images[0].Image
 			default:
 				return placement{}, errors.New("multiple local images match, specify an exact image")
 			}

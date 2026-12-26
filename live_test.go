@@ -129,9 +129,7 @@ func TestLive(t *testing.T) {
 	r.waitTask(out)
 	r.check(first, base, 512, "2G")
 	t.Log("timed out after submission, recovered through task_get")
-	if err := r.api.CreateLxcTemplate(ctx, node, strconv.Itoa(first)); err != nil {
-		t.Fatal("template conversion failed")
-	}
+	r.write("lxc_template", map[string]any{"action": "convert", "id": first, "timeout": 120}, "completed")
 	r.awaitStopped(ctx, first, base, true)
 	args := createArgs{
 		VMID: new(int64(first + 1)), Hostname: clone, Template: strconv.Itoa(first),

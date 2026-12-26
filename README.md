@@ -113,6 +113,13 @@ pending interfaces. Preview enabling the firewall on one interface with
 `{"action":"update","id":220,"networks":[{"id":"net0","firewall":true}],"dry_run":true}`.
 Omitted settings are preserved. See [network operations](docs/tools.md#lxc_network).
 
+## Find a reusable source
+
+Use `lxc_template` with `{"action":"list"}` to find local images and
+container templates. Pass an image volume ID as `os` to `lxc_create`,
+or pass a guest template ID as a string in `template`.
+See [downloads and conversion](docs/tools.md#lxc_template).
+
 ## Take a snapshot
 
 Use `lxc_snapshot` with `{"action":"create","id":220,"snapshot":"before-upgrade"}`

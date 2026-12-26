@@ -92,6 +92,14 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	if snap != nil {
 		registerTool(server, clients, snap, snapshotTool)
 	}
+	tmpl, err := groupDefinition[templateArgs](cfg, "lxc_template", templateActions)
+	if err != nil {
+		closeServer()
+		return nil, nil, err
+	}
+	if tmpl != nil {
+		registerTool(server, clients, tmpl, templateTool)
+	}
 	backup, err := groupDefinition[backupArgs](cfg, "lxc_backup", backupActions)
 	if err != nil {
 		closeServer()
@@ -186,5 +194,15 @@ func groupDefinition[T any](cfg config, tool string, descriptions map[string]str
 	if len(effects) == 0 {
 		return nil, nil
 	}
-	return &mcp.Tool{Name: tool, Description: "Choose an action for one container. " + strings.Join(effects, ", ") + ".", InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: new(destructive)}}, nil
+	return &mcp.Tool{Name: tool, Description: "Choose an action. " + strings.Join(effects, ", ") + ".", InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: new(destructive)}}, nil
+}
+
+// Callers validate offset and limit before fetching the inventory.
+func resultPage[T any](items []T, offset, limit int) (*[]T, int) {
+	items = items[min(offset, len(items)):]
+	if len(items) <= limit {
+		return &items, 0
+	}
+	items = items[:limit]
+	return &items, offset + limit
 }
