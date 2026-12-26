@@ -73,29 +73,35 @@ type guestChange struct {
 	params   nodes.UpdateLxcConfigParams
 }
 
-func (op *guestChange) Plan(ctx context.Context) (changePlan, error) {
-	c, err := op.resolve(ctx, op.target)
+type guestPlan struct {
+	changePlan
+	guest         containerInfo
+	current, next guestConfig
+}
+
+func (op target) inspectGuest(ctx context.Context, a existingArgs) (guestPlan, error) {
+	c, err := a.resolve(ctx, op)
 	if err != nil {
-		return changePlan{}, err
+		return guestPlan{}, err
 	}
 	if c.template {
-		return changePlan{}, errors.New("select a container instead of a template")
+		return guestPlan{}, errors.New("select a container instead of a template")
 	}
 	current, err := op.guestConfig(ctx, c.Node, c.ID)
 	if err != nil {
-		return changePlan{}, err
+		return guestPlan{}, err
 	}
 	// Compare with the effective state for approvals but preserve unrelated
 	// pending settings and apply limits to the resulting configuration.
 	next, err := op.readConfig(ctx, c.Node, c.ID, false)
 	if err != nil || current.Digest != next.Digest || current.Template.Bool() || next.Template.Bool() || c.Name != "" && current.Hostname != c.Name {
-		return changePlan{}, errors.New("guest configuration changed, refresh lxc_get")
+		return guestPlan{}, errors.New("guest configuration changed, refresh lxc_get")
 	}
 	var nodeCores int
 	if current.Cores == 0 || next.Cores == 0 {
 		items, err := onlineNodes(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name], c.Node)
 		if err != nil || len(items) != 1 || items[0].Cores <= 0 {
-			return changePlan{}, errors.New("cannot establish node CPU capacity")
+			return guestPlan{}, errors.New("cannot establish node CPU capacity")
 		}
 		nodeCores = items[0].Cores
 	}
@@ -106,10 +112,18 @@ func (op *guestChange) Plan(ctx context.Context) (changePlan, error) {
 			p.Storages = append(p.Storages, v.Store)
 		}
 	}
-	if op.disk != nil {
-		return op.planResize(ctx, p, current, next)
+	return guestPlan{p, c, current, next}, nil
+}
+
+func (op *guestChange) Plan(ctx context.Context) (changePlan, error) {
+	state, err := op.inspectGuest(ctx, op.existingArgs)
+	if err != nil {
+		return changePlan{}, err
 	}
-	return op.planUpdate(p, next)
+	if op.disk != nil {
+		return op.planResize(ctx, state.changePlan, state.current, state.next)
+	}
+	return op.planUpdate(state.changePlan, state.next)
 }
 
 var tagPattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_+.-]*$`)

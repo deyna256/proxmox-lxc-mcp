@@ -33,6 +33,9 @@ type writeOptions struct {
 }
 
 type writeResult struct {
+	Previous       string            `json:"previous_state,omitempty"`
+	Power          string            `json:"observed_state,omitempty"`
+	Removed        bool              `json:"removed,omitempty"`
 	Disks          []volume          `json:"disks,omitempty"`
 	Restart        *bool             `json:"restart_required,omitempty"`
 	Observed       *containerDetails `json:"observed,omitempty"`
@@ -124,7 +127,7 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 		return deny(plan, err)
 	}
 	if opts.DryRun {
-		result := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Status: "preview", Steps: plan.Steps, Approval: checked.required}
+		result := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Status: "preview", Steps: plan.Steps, Approval: checked.required}
 		return nil, result, g.record(t.name, plan, "preview", "")
 	}
 	if checked.required {
@@ -162,7 +165,7 @@ func (t target) beforeStep(ctx context.Context, checked checkedPlan) error {
 
 func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wait bool) (*mcp.CallToolResult, writeResult, error) {
 	plan := checked.plan
-	out := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Steps: plan.Steps}
+	out := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Steps: plan.Steps}
 	for _, s := range plan.Steps {
 		out.RemainingSteps = append(out.RemainingSteps, s.Action)
 	}

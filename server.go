@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -74,6 +75,15 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 		registerTool(server, clients, tool, diskTool)
 	}
 	if writable {
+		power, err := powerDefinition(cfg.DisabledTools)
+		if err != nil {
+			closeServer()
+			return nil, nil, err
+		}
+		if power != nil {
+			registerTool(server, clients, power, powerTool)
+		}
+		registerTool(server, clients, &mcp.Tool{Name: "lxc_delete", Description: "Permanently remove a stopped container and its managed disks. Preserve separate backups.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, deleteTool)
 		registerTool(server, clients, &mcp.Tool{Name: "lxc_update", Description: "Change only supplied container settings. Report pending changes without restarting.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, updateTool)
 		tool := &mcp.Tool{Name: "lxc_create", Description: "Create a container from an OS image or clone a template. Use dry_run to preview placement and downloads.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)}}
 		registerTool(server, clients, tool, func(ctx context.Context, t target, req *mcp.CallToolRequest, args createArgs) (*mcp.CallToolResult, writeResult, error) {
@@ -120,4 +130,27 @@ func toolFailure[T any](out T) (*mcp.CallToolResult, T, error) {
 		return nil, out, err
 	}
 	return &mcp.CallToolResult{IsError: true, StructuredContent: out, Content: []mcp.Content{&mcp.TextContent{Text: string(body)}}}, out, nil
+}
+
+func powerDefinition(disabled []string) (*mcp.Tool, error) {
+	schema, err := jsonschema.For[powerArgs](nil)
+	if err != nil {
+		return nil, err
+	}
+	action := schema.Properties["action"]
+	var effects []string
+	destructive := false
+	for _, name := range slices.Sorted(maps.Keys(powerActions)) {
+		key := "lxc_power." + name
+		if applies(disabled, key) {
+			continue
+		}
+		action.Enum = append(action.Enum, name)
+		effects = append(effects, name+" ("+powerActions[name].effect+")")
+		destructive = destructive || actions[key].disruptive
+	}
+	if len(effects) == 0 {
+		return nil, nil
+	}
+	return &mcp.Tool{Name: "lxc_power", Description: "Control one container. Choose " + strings.Join(effects, ", ") + ".", InputSchema: schema, Annotations: &mcp.ToolAnnotations{DestructiveHint: new(destructive)}}, nil
 }

@@ -40,6 +40,32 @@ for units, defaults and approval rules.
 | `lxc_delete` | Stopped target only. Reject running containers. Preserve separate backups. | Removed ID and verification result |
 | `task_get` | Connection, node and task_id from a previous call. Read only. | Native task state, exit status when known and sanitized error on failure |
 
+## Power and deletion
+
+These operations require an unlocked, non-template guest outside HA
+management. The server reads live power state and checks the plan again
+after approval. Proxmox does not accept a configuration digest for these
+operations. Avoid concurrent changes or VMID reuse during a write.
+
+| Tool or action | Required state | Effect |
+| --- | --- | --- |
+| `lxc_power.start` | stopped | Start the guest |
+| `lxc_power.shutdown` | running | Request a graceful shutdown without a forced fallback |
+| `lxc_power.stop` | running | Stop immediately, risking unsaved data |
+| `lxc_power.restart` | running | Request one native reboot with downtime |
+| `lxc_delete` | stopped | Remove the guest and its managed disks, preserving independent backups |
+
+Pass `action` to `lxc_power` only. In safe mode all except start require
+approval. A timeout ends the MCP wait. It never submits a second action.
+Check `task_get` and `lxc_get` before deciding how to proceed.
+
+Power results include `previous_state` and, after readback, `observed_state`.
+Deletion checks both configured VMID protection and Proxmox deletion
+protection. The server checks storage permissions for referenced detached
+disks too. It requests neither force nor purge. A completed deletion reports
+`removed: true` only after Proxmox confirms that the exact ID is free.
+If verification fails, inspect the guest before retrying.
+
 ## Creating containers
 
 Use `os` with an alias such as `debian-13` (standard amd64 image), an

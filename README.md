@@ -6,7 +6,8 @@ A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox 
 Use `cluster_info` to discover resources, `lxc_list` to find containers,
 `lxc_get` to inspect runtime state and pending changes, and `task_get` to
 check a Proxmox task. Use `lxc_disk` to list volumes. Safe and full modes
-also support creation, cloning, settings changes and disk growth.
+also support creation, cloning, settings changes, disk growth, power operations
+and deletion of stopped containers.
 
 ## Run locally
 
@@ -102,6 +103,16 @@ root disk to 16 GiB, use `lxc_disk` with
 `{"action":"resize","id":220,"disk":"rootfs","size":16,"dry_run":true}`.
 Sizes are absolute. No operation here restarts the container.
 See [resource changes](docs/tools.md#resource-changes).
+
+## Shut down and remove a container
+
+Preview a graceful shutdown with `lxc_power` and
+`{"id":220,"action":"shutdown","dry_run":true}`. Remove `dry_run` to proceed.
+If the wait expires, check the task and container state. The server never
+switches to a forced stop. Once stopped, preview `lxc_delete` with
+`{"id":220,"dry_run":true}`. Deletion removes managed disks, including
+detached disks referenced in the configuration. Separate backups remain.
+See [power and deletion](docs/tools.md#power-and-deletion).
 
 ## Access policy
 

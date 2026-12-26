@@ -74,7 +74,7 @@ func (op *creation) planClone(ctx context.Context, r preset, info inventory) (ch
 			return changePlan{}, errors.New("linked clone unavailable for this template")
 		}
 	}
-	id, err := op.nextID(ctx)
+	id, err := op.freeID(ctx, op.args.VMID)
 	if err != nil {
 		return changePlan{}, err
 	}

@@ -33,16 +33,18 @@ type getArgs struct {
 }
 
 type containerInfo struct {
-	template bool
-	ID       int64    `json:"id"`
-	Name     string   `json:"name"`
-	Node     string   `json:"node"`
-	Status   string   `json:"status"`
-	Cores    int64    `json:"cores,omitempty"`
-	Memory   int64    `json:"memory_bytes,omitempty"`
-	Disk     int64    `json:"disk_bytes,omitempty"`
-	Pool     string   `json:"pool,omitempty"`
-	Tags     []string `json:"tags,omitempty"`
+	template  bool
+	unmanaged bool
+	uid       string
+	ID        int64    `json:"id"`
+	Name      string   `json:"name"`
+	Node      string   `json:"node"`
+	Status    string   `json:"status"`
+	Cores     int64    `json:"cores,omitempty"`
+	Memory    int64    `json:"memory_bytes,omitempty"`
+	Disk      int64    `json:"disk_bytes,omitempty"`
+	Pool      string   `json:"pool,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
 }
 
 type containerPage struct {

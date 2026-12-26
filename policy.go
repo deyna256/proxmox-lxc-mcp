@@ -27,6 +27,7 @@ type step struct {
 // Only the adapter builds a plan. Steps contain safe descriptions of the
 // changes and consequences. The digest stays internal to the write path.
 type changePlan struct {
+	Previous, UID           string
 	VMID                    int64
 	Node, Destination, Pool string
 	Storages, Bridges       []string

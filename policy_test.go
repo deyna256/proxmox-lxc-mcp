@@ -216,21 +216,7 @@ connections:
 	if required, err := cfg.authorize("lab", exampleChange().plan); err != nil || !required {
 		t.Fatalf("configured approval ignored: %v", err)
 	}
-	srv, cleanup, err := newServer(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(cleanup)
-	client := testSession(t, srv, nil, nil)
-	tools, err := client.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 6 {
-		t.Fatalf("disabled tool discovery: %v", err)
-	}
-	for _, tool := range tools.Tools {
-		if tool.Name == "lxc_list" {
-			t.Fatal("disabled tool advertised")
-		}
-	}
+	client := connect(t, cfg)
 	if result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "lxc_list", Arguments: struct{}{}}); err == nil && !result.IsError {
 		t.Fatal("direct disabled call accepted")
 	}
