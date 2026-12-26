@@ -5,3 +5,9 @@ A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox 
 **Status** — Design stage. No executable is available yet.
 
 The first prototype will use the Proxmox VE API to create, clone, inspect, and resize containers. It will distinguish pending changes from applied changes and let clients check the outcome of a long-running operation after a timeout.
+
+## License
+
+You may use proxmox-lxc-mcp under either the [MIT License](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your option.
+
+SPDX identifier `MIT OR Apache-2.0`.
