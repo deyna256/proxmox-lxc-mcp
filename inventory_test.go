@@ -88,7 +88,7 @@ func connect(t *testing.T, cfg config) *testClient {
 		t.Fatal(err)
 	}
 	outputs := make(map[string]*jsonschema.Resolved)
-	want := map[string]bool{"cluster_info": true, "lxc_list": true, "lxc_get": true}
+	want := map[string]bool{"cluster_info": true, "lxc_list": true, "lxc_get": true, "task_get": true}
 	for _, tool := range tools.Tools {
 		if !want[tool.Name] || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || tool.OutputSchema == nil {
 			t.Fatalf("unexpected tool: %+v", tool)

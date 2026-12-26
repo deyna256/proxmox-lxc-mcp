@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -65,6 +65,7 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	})
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
+	registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
 	server.RemoveTools(cfg.DisabledTools...)
 	return server, closeServer, nil
 }
@@ -82,9 +83,21 @@ func registerRead[In interface{ connectionName() string }, Out any](server *mcp.
 			var zero Out
 			return nil, zero, errors.New("select a configured connection: " + strings.Join(names, ", "))
 		}
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
 		defer cancel()
 		out, err := read(ctx, t, args)
+		if failure, ok := any(out).(interface{ failed() bool }); ok && failure.failed() {
+			return toolFailure(out)
+		}
 		return nil, out, err
 	})
+}
+
+// Returning a Go error would discard structured recovery information.
+func toolFailure[T any](out T) (*mcp.CallToolResult, T, error) {
+	body, err := json.Marshal(out)
+	if err != nil {
+		return nil, out, err
+	}
+	return &mcp.CallToolResult{IsError: true, StructuredContent: out, Content: []mcp.Content{&mcp.TextContent{Text: string(body)}}}, out, nil
 }

@@ -23,7 +23,7 @@ for units, defaults and approval rules.
   returns proposed steps, changes and required approvals without writes,
   downloads, ID reservations or prompts.
 - For asynchronous operations, `wait` defaults to true and `timeout` to
-  30 seconds for the whole call. With `wait: false`, return after submission
+  30 seconds for the whole call (range 1–3600 seconds). With `wait: false`, return after submission
   of the first asynchronous step.
 
 ## Inventory and lifecycle
@@ -152,10 +152,17 @@ After approval on a live call, a timeout during creation might return the
 following result. The task identifier is illustrative.
 
 ```json
-{"status":"running","connection":"lab","node":"pve1","id":220,"task_id":"UPID:pve1:…","remaining_steps":["start"]}
+{"status":"running","connection":"lab","node":"pve1","id":220,"task_id":"UPID:pve1:…","remaining_steps":["lxc_power.start"]}
 ```
 
-Pass the complete identifier unchanged to `task_get`.
+Pass the complete identifier unchanged to `task_get`. Each call reads
+the status once. It never submits the actions in `remaining_steps`.
+Inspect the container before requesting those actions separately.
+
+In stdio mode the task must belong to the configured API token on an
+allowed node. With a pool allowlist, the task must also identify a
+currently visible container. A deleted guest or a task without a
+verifiable guest ID cannot be checked under that restriction.
 
 ```json
 {"connection":"lab","node":"pve1","task_id":"UPID:pve1:…"}
