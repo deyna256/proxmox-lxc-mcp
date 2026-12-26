@@ -6,18 +6,18 @@ build:
 
 format $mode="":
     #!/usr/bin/env bash
-    set -eu
+    set -euo pipefail
     case "$mode" in
-      "") go fmt ./... ;;
-      --check)
-        files=$(gofmt -l .)
-        if [[ -n "$files" ]]; then
-          echo "Run just format to format these files:"
-          echo "$files"
-          exit 1
-        fi ;;
+      "") flag=-w ;;
+      --check) flag=-l ;;
       *) exit 2 ;;
     esac
+    files=$(git ls-files -z --cached --others --exclude-standard -- '*.go' | xargs -0 -r gofmt "$flag" --)
+    if [[ -n "$files" ]]; then
+      echo "Run just format to format these files:"
+      echo "$files"
+      exit 1
+    fi
 
 deps $mode="":
     #!/usr/bin/env bash

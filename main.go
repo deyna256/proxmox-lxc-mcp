@@ -21,7 +21,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "Usage: proxmox-lxc-mcp [serve|help|version]"
+	const usage = "Usage: " + name + " [serve|help|version]"
 	if len(args) > 1 {
 		return fmt.Errorf("unexpected arguments\n%s", usage)
 	}
