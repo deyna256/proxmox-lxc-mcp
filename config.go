@@ -15,6 +15,8 @@ import (
 )
 
 type config struct {
+	HTTP           *httpConfig
+	caller         string
 	Defaults       preset
 	DisabledTools  []string `yaml:"disabled_tools"`
 	ConfirmActions []string `yaml:"confirm_actions"`
@@ -122,22 +124,42 @@ func (cfg *config) fromFile(path string) error {
 	if len(cfg.Connections) == 0 {
 		return errors.New("at least one connection is required")
 	}
-	cfg.resolveTokens()
+	for name, c := range cfg.Connections {
+		c.Token = resolveToken(c.Token)
+		cfg.Connections[name] = c
+	}
 	return nil
 }
 
-func (cfg config) resolveTokens() {
-	for name, c := range cfg.Connections {
-		if ref := envRef.FindStringSubmatch(c.Token); ref != nil {
-			c.Token = os.Getenv(ref[1])
-			cfg.Connections[name] = c
+func resolveToken(token string) string {
+	if ref := envRef.FindStringSubmatch(token); ref != nil {
+		return os.Getenv(ref[1])
+	}
+	return token
+}
+
+func validateScope(ids []int64, lists ...allowlist) error {
+	for _, id := range ids {
+		if id <= 0 {
+			return errors.New("invalid protected VMID")
 		}
 	}
+	for _, list := range lists {
+		if err := list.validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (cfg config) validate() error {
-	if !slices.Contains([]string{"readonly", "safe", "full"}, cfg.Mode) || cfg.Transport != "stdio" {
-		return errors.New("expected readonly, safe or full mode over stdio")
+	if !slices.Contains(modes, cfg.Mode) || cfg.Transport != "http" && (cfg.Transport != "stdio" || cfg.HTTP != nil) {
+		return errors.New("expected readonly, safe or full mode over stdio or http")
+	}
+	if cfg.Transport == "http" {
+		if err := cfg.HTTP.validate(cfg.Connections); err != nil {
+			return err
+		}
 	}
 	if err := validateActions(cfg.DisabledTools, cfg.ConfirmActions); err != nil {
 		return err
@@ -149,18 +171,11 @@ func (cfg config) validate() error {
 		if !c.Defaults.valid() {
 			return errors.New("invalid connection defaults")
 		}
-		for _, id := range c.Protected {
-			if id <= 0 {
-				return errors.New("invalid protected VMID")
-			}
-		}
 		if !validName(name) || c.URL.host == "" || !tokenPattern.MatchString(c.Token) {
 			return errors.New("invalid connection name, URL or API token")
 		}
-		for _, list := range []allowlist{c.Nodes, c.Storages, c.Bridges, c.Pools} {
-			if err := list.validate(); err != nil {
-				return err
-			}
+		if err := validateScope(c.Protected, c.Nodes, c.Storages, c.Bridges, c.Pools); err != nil {
+			return err
 		}
 	}
 	for name, p := range cfg.Presets {

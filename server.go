@@ -66,8 +66,10 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	})
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
-	registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
 	writable := cfg.writable()
+	if cfg.caller == "" || writable {
+		registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
+	}
 	disk, err := groupDefinition[diskArgs](cfg, "lxc_disk", diskActions)
 	if err != nil {
 		closeServer()

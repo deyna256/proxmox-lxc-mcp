@@ -31,7 +31,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 1 {
 		switch args[0] {
 		case "help", "--help", "-h":
-			_, err := fmt.Fprintln(out, usage+"\n\nStart the MCP server over stdio with serve or no arguments.")
+			_, err := fmt.Fprintln(out, usage+"\n\nStart the MCP server with serve or no arguments. Defaults to stdio.")
 			return err
 		case "version", "--version":
 			_, err := fmt.Fprintln(out, name, version)
@@ -44,6 +44,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	cfg, err := loadConfig(path)
 	if err != nil {
 		return err
+	}
+	if cfg.HTTP != nil {
+		return serveHTTP(ctx, cfg)
 	}
 	server, closeServer, err := newServer(cfg)
 	if err != nil {

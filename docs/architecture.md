@@ -49,6 +49,29 @@ http:
       nodes: [pve1]
 ```
 
+Start with `serve --config config.yaml` and connect to
+`http://127.0.0.1:8080/mcp`. Use a native client that supports stateful
+Streamable HTTP (MCP 2025-11-25). Requests with an Origin header are
+rejected. Send exactly one `Authorization: Bearer <token>` header on every
+request. Generate a unique random token for each client, for example with
+`openssl rand -hex 32`. Accepted tokens contain 32–256 ASCII letters,
+digits or `._~-`. The client name appears in audit events.
+
+For HTTPS set both `http.tls_cert` and `http.tls_key` to PEM file paths.
+A non-loopback listen IP requires HTTPS. The server does not accept
+hostnames in `listen`. Keep cleartext loopback listeners private.
+
+Each client defaults to readonly. Enable writes at both the top level and
+the client level. Omitted allowlists inherit access, including all configured
+connections. Use `connections`, `nodes`, `storages`, `bridges` and `pools`
+to narrow access. Empty lists deny all entries. Clients can also restrict
+`limits` and `allow_privileged`, add `protected_vmids`, `disabled_tools` and
+`confirm_actions`, or set `auto_download: false` as a default. A request
+can override the download default. Disable the download action to forbid it.
+
+Idle sessions expire after 30 minutes. Approvals belong to a single
+session. See [task visibility](tools.md#results) for polling after reconnecting.
+
 Reject missing, duplicate or invalid credentials. Keep client credentials
 separate from upstream tokens. Never forward a client token to Proxmox.
 Use the least permissive mode and intersect allowlists across server,
