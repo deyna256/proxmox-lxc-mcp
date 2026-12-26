@@ -2,12 +2,14 @@
 
 A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox VE.
 
-**Status** — The development build uses stdio. The default mode is read-only.
+**Status** — The development build defaults to read-only access over stdio.
+For multiple clients, configure [Streamable HTTP](docs/architecture.md#transports-and-identity)
+with separate bearer tokens and permissions.
 Use `cluster_info` to discover resources, `lxc_list` to find containers,
 `lxc_get` to inspect runtime state and pending changes, and `task_get` to
 check a Proxmox task. Use `lxc_disk` to list volumes. Safe and full modes
-also support creation, cloning, settings changes, disk and network management, power operations
-and deletion of stopped containers.
+also support creation, cloning, settings changes, disk and network management, power operations,
+snapshots, backups, templates, migration and deletion of stopped containers.
 
 ## Run locally
 

@@ -438,10 +438,15 @@ Pass the complete identifier unchanged to `task_get`. Each call reads
 the status once. It never submits the actions in `remaining_steps`.
 Inspect the container before requesting those actions separately.
 
-In stdio mode the task must belong to the configured API token on an
+The task must belong to the configured API token on an
 allowed node. Image downloads are node tasks. With a pool allowlist, guest tasks must identify a
 currently visible container. A deleted guest or a task without a
 verifiable guest ID cannot be checked under that restriction.
+
+Over HTTP, callers can only check their own last 1,024 submissions with
+task IDs across all connections. This history survives reconnects but
+resets on server restart. Read-only HTTP clients cannot submit tasks,
+so they do not see `task_get`.
 
 ```json
 {"connection":"lab","node":"pve1","task_id":"UPID:pve1:…"}

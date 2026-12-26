@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
@@ -52,9 +54,12 @@ func (t target) taskRef(node, upid string) (taskRef, error) {
 	return taskRef{node, upid, parts[2], parts[3], user}, nil
 }
 
-// Stdio has one caller. Do not rely on Sys.Audit alone, which may expose
+// Do not rely on Sys.Audit alone, which may expose
 // other operators' tasks. A pool restriction also requires a visible guest.
 func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
+	if t.gate.cfg.caller != "" && !t.gate.tasks.contains(t.name, a.TaskID) {
+		return taskResult{}, errTaskUnavailable
+	}
 	ref, err := t.taskRef(a.Node, a.TaskID)
 	if err != nil {
 		return taskResult{}, err
@@ -154,4 +159,31 @@ func (t target) waitTask(ctx context.Context, node, upid string) taskResult {
 		}
 	}
 	return taskResult{Status: "running"}
+}
+
+// A shared Proxmox token cannot distinguish HTTP callers. Remember only
+// recent submissions for each caller, across that caller's MCP sessions.
+type taskKey struct{ connection, upid string }
+type taskHistory struct {
+	mu     sync.Mutex
+	recent []taskKey
+	next   int
+}
+
+func (h *taskHistory) add(connection, upid string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	const capacity = 1024
+	key := taskKey{connection, upid}
+	if len(h.recent) < capacity {
+		h.recent = append(h.recent, key)
+		return
+	}
+	h.recent[h.next] = key
+	h.next = (h.next + 1) % capacity
+}
+func (h *taskHistory) contains(connection, upid string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Contains(h.recent, taskKey{connection, upid})
 }

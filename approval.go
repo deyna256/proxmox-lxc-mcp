@@ -15,7 +15,7 @@ import (
 )
 
 // Only retain a fingerprint of a pending confirmation, never its arguments.
-// A follow-up must come from the same stdio session and can be consumed once.
+// A follow-up must come from the same MCP session and can be consumed once.
 type challenge struct {
 	session     *mcp.ServerSession
 	fingerprint [32]byte

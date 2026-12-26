@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,7 @@ type writeGate struct {
 	cfg       *config
 	audit     io.Writer
 	approvals approvals
+	tasks     taskHistory
 }
 
 type writeOptions struct {
@@ -81,7 +83,7 @@ func (g *writeGate) record(name string, p changePlan, decision, task string) err
 			names = append(names, s.Action)
 		}
 	}
-	event := map[string]any{"time": time.Now().UTC(), "caller": "stdio", "connection": name, "node": p.Node, "actions": names, "decision": decision}
+	event := map[string]any{"time": time.Now().UTC(), "caller": cmp.Or(g.cfg.caller, "stdio"), "connection": name, "node": p.Node, "actions": names, "decision": decision}
 	if p.VMID > 0 {
 		event["vmid"] = p.VMID
 	}
@@ -204,6 +206,9 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 		} else if err != nil {
 			out.Status, out.Code, out.Message = "unknown", "submission_unknown", "Inspect state before retrying the write."
 		} else if task != "" {
+			if t.gate.cfg.caller != "" {
+				t.gate.tasks.add(t.name, task)
+			}
 			out.Status = "running"
 		}
 		// Persist the reference before waiting, even if the caller disconnects.
