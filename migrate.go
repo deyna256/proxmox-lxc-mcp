@@ -327,6 +327,6 @@ func (op *migration) matches(ctx context.Context, p changePlan, actual, want gue
 	}
 	return slices.EqualFunc(actual.disks(), want.disks(), func(got, old volume) bool {
 		store := op.mapping[old.Store]
-		return got.Key == old.Key && got.Store == store.to && (!store.shared || got.ID == old.ID) && got.Mount == old.Mount && got.Bytes == old.Bytes
+		return got.sameMount(old) && got.Store == store.to && (!store.shared || got.ID == old.ID) && got.Bytes == old.Bytes
 	})
 }

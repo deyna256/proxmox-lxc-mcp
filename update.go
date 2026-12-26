@@ -61,14 +61,13 @@ type updateArgs struct {
 }
 
 func updateTool(ctx context.Context, t target, req *mcp.CallToolRequest, a updateArgs) (*mcp.CallToolResult, writeResult, error) {
-	op := &guestChange{target: t, existingArgs: a.existingArgs, update: &a}
+	op := &guestChange{target: t, args: a}
 	return t.write(ctx, req, op, a.writeOptions)
 }
 
 type guestChange struct {
 	target
-	existingArgs
-	update *updateArgs
+	args   updateArgs
 	params nodes.UpdateLxcConfigParams
 }
 
@@ -117,7 +116,7 @@ func (op target) inspectGuest(ctx context.Context, a existingArgs) (guestPlan, e
 }
 
 func (op *guestChange) Plan(ctx context.Context) (changePlan, error) {
-	state, err := op.inspectGuest(ctx, op.existingArgs)
+	state, err := op.inspectGuest(ctx, op.args.existingArgs)
 	if err != nil {
 		return changePlan{}, err
 	}
@@ -127,7 +126,7 @@ func (op *guestChange) Plan(ctx context.Context) (changePlan, error) {
 var tagPattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_+.-]*$`)
 
 func (op *guestChange) planUpdate(p changePlan, next guestConfig) (changePlan, error) {
-	a := op.update
+	a := op.args
 	if value(a.Cores, 1) < 1 || value(a.Cores, 1) > 8192 || value(a.Memory, 16) < 16 || value(a.Swap, 0) < 0 {
 		return changePlan{}, errors.New("invalid cores, memory or swap")
 	}
@@ -184,7 +183,7 @@ func (op *guestChange) VerifyStep(ctx context.Context, p changePlan, _ int, out 
 	if err != nil {
 		return err
 	}
-	return op.update.verify(cfg)
+	return op.args.verify(cfg)
 }
 
 func normalizedTags(tags string) []string {

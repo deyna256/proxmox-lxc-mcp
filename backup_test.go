@@ -66,6 +66,7 @@ func TestBackup(t *testing.T) {
 		{"invalid mode", create + `,"mode":"stop"`, "", 0, 0},
 		{"missing", strings.Replace(restore, oldArchive, newArchive, 1), "", 0, 0},
 		{"default", restore, "completed", 1, 0},
+		{"delayed", restore, "completed", 1, 0},
 		{"unknown pool", restore + `,"pool":"missing","dry_run":true`, "", 0, 0},
 		{"explicit", restore + `,"vmid":221`, "completed", 1, 0},
 		{"overwrite missing id", restore + `,"overwrite":true`, "", 0, 0},
@@ -145,11 +146,11 @@ func TestBackup(t *testing.T) {
 				if out.Items == nil || len(*out.Items) != 0 {
 					t.Fatal(string(raw))
 				}
-			case "preview", "create":
+			case "preview", "create", "ambiguous":
 				if len(out.Excluded) != 1 || out.Excluded[0] != "mp0" || tc.name == "create" && out.Backup != newArchive {
 					t.Fatal(string(raw))
 				}
-			case "default", "explicit":
+			case "default", "explicit", "delayed":
 				if out.ID != 221 || out.Power != "stopped" || out.Backup != oldArchive {
 					t.Fatal(string(raw))
 				}
@@ -180,6 +181,7 @@ func backupFixture(t *testing.T, scenario string, args map[string]any, writes, p
 		kind, id, path, method = "imgdel", "220@vault", vault+"/"+oldArchive, "DELETE"
 	}
 	task := "UPID:a:00000001:00000002:67000000:" + kind + ":" + id + ":test@pve!id:"
+	var reads atomic.Int32
 	return httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route := strings.TrimPrefix(r.URL.Path, "/api2/json")
 		if r.Method != "GET" {
@@ -219,6 +221,9 @@ func backupFixture(t *testing.T, scenario string, args map[string]any, writes, p
 		case "/pools":
 			fmt.Fprint(w, `{"data":[]}`)
 		case "/cluster/resources":
+			if changed && scenario == "delayed" && reads.Add(1) == 1 {
+				guest = "220"
+			}
 			fmt.Fprintf(w, `{"data":[{"type":"lxc","vmid":%s,"name":%q,"node":"a","status":%q}]}`, guest, name, status)
 		case "/cluster/nextid":
 			if r.URL.Query().Get("vmid") == "220" {

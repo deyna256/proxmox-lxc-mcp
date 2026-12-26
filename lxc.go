@@ -129,11 +129,8 @@ func listLXC(ctx context.Context, t target, a listArgs) (containerPage, error) {
 	if fields.current || fields.pending {
 		return containerPage{}, errors.New("configuration fields require lxc_get")
 	}
-	limit := 50
-	if a.Limit != nil {
-		limit = *a.Limit
-	}
-	if limit < 1 || limit > 200 || a.Offset < 0 {
+	limit, valid := pageLimit(a.Limit, a.Offset)
+	if !valid {
 		return containerPage{}, errors.New("limit must be 1 to 200 and offset must be non-negative")
 	}
 	if _, err := path.Match(a.Name, ""); err != nil {

@@ -60,6 +60,8 @@ func TestMigrate(t *testing.T) {
 		{"wrong power", `,"restart":true`, "partial", 1, 1},
 		{"wrong identity", "", "partial", 1, 1},
 		{"wrong disk", `,"target_storage":"fast"`, "partial", 1, 1},
+		{"lost backup", "", "partial", 1, 1},
+		{"lost ro", "", "partial", 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var args map[string]any
@@ -259,6 +261,9 @@ func migrationFixture(t *testing.T, scenario string, args map[string]any, writes
 				extra = `,"unused0":"ssd:kept"`
 			}
 			name := "data"
+			if flag, ok := strings.CutPrefix(scenario, "lost "); ok && !changed {
+				name += "," + flag + "=1"
+			}
 			if changed && scenario == "shared replaced" {
 				name = "other"
 			}

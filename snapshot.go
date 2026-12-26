@@ -58,8 +58,9 @@ func snapshotTool(ctx context.Context, t target, req *mcp.CallToolRequest, a sna
 		res, out, err := t.write(ctx, req, &snapshotChange{target: t, args: a}, a.writeOptions)
 		return res, snapshotResult{writeResult: out}, err
 	}
-	limit, offset := value(a.Limit, 50), value(a.Offset, 0)
-	if a.Snapshot != "" || a.writeOptions != (writeOptions{}) || limit < 1 || limit > 200 || offset < 0 {
+	offset := value(a.Offset, 0)
+	limit, valid := pageLimit(a.Limit, offset)
+	if a.Snapshot != "" || a.writeOptions != (writeOptions{}) || !valid {
 		return nil, snapshotResult{}, errors.New("list accepts only a target, limit 1 to 200 and non-negative offset")
 	}
 	ctx, cancel := context.WithTimeout(ctx, defaultTimeout)

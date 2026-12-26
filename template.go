@@ -57,8 +57,9 @@ func templateTool(ctx context.Context, t target, req *mcp.CallToolRequest, a tem
 		return nil, templateResult{}, errors.New("only convert accepts a guest target")
 	}
 	if a.Action == "list" || a.Action == "available" {
-		limit, offset := value(a.Limit, 50), value(a.Offset, 0)
-		if a.Image != "" || a.writeOptions != (writeOptions{}) || a.Action == "available" && a.Storage != "" || limit < 1 || limit > 200 || offset < 0 {
+		offset := value(a.Offset, 0)
+		limit, valid := pageLimit(a.Limit, offset)
+		if a.Image != "" || a.writeOptions != (writeOptions{}) || a.Action == "available" && a.Storage != "" || !valid {
 			return nil, templateResult{}, errors.New("check template filters and pagination")
 		}
 		ctx, cancel := context.WithTimeout(ctx, defaultTimeout)
