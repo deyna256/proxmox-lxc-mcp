@@ -47,7 +47,7 @@ func (op *backupChange) planCreate(ctx context.Context) (changePlan, error) {
 		return changePlan{}, err
 	}
 	p.UID, p.Previous = state.guest.uid, state.guest.Status
-	n, err := op.backupNode(ctx, p.Node, a.Storage)
+	n, err := op.storageNode(ctx, p.Node, a.Storage, "backup")
 	if err != nil {
 		return changePlan{}, err
 	}
@@ -77,7 +77,7 @@ func (op *backupChange) Plan(ctx context.Context) (changePlan, error) {
 		return op.planCreate(ctx)
 	}
 	store, _, _ := strings.Cut(a.Backup, ":")
-	n, err := op.backupNode(ctx, a.Node, store)
+	n, err := op.storageNode(ctx, a.Node, store, "backup")
 	if err != nil {
 		return changePlan{}, err
 	}

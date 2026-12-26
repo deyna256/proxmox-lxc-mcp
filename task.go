@@ -70,6 +70,12 @@ func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
 	owner, node := ref.id, a.Node
 	if ref.kind == "imgdel" {
 		var store string
+		if !strings.Contains(ref.id, "@") {
+			if !storageName.MatchString(ref.id) || !c.Storages.allows(ref.id) {
+				return taskResult{}, errTaskUnavailable
+			}
+			return t.readTask(ctx, ref)
+		}
 		owner, store, _ = strings.Cut(ref.id, "@")
 		if !storageName.MatchString(store) || !c.Storages.allows(store) {
 			return taskResult{}, errTaskUnavailable

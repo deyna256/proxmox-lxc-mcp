@@ -64,7 +64,10 @@ func (a *approvals) confirm(ctx context.Context, req *mcp.CallToolRequest, name 
 		return nil, errors.New("client does not support form approval")
 	}
 	var message strings.Builder
-	fmt.Fprintf(&message, "Connection %q, node %q, VMID %d", name, p.Node, p.VMID)
+	fmt.Fprintf(&message, "Connection %q, node %q", name, p.Node)
+	if p.VMID > 0 {
+		fmt.Fprintf(&message, ", VMID %d", p.VMID)
+	}
 	for _, s := range p.Steps {
 		fmt.Fprintf(&message, "\n%s — %s", s.Action, s.Effect)
 	}

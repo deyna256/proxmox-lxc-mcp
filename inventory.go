@@ -179,3 +179,20 @@ func onlineNodes(ctx context.Context, api nodes.Service, c connection, filter st
 	}
 	return items, nil
 }
+
+func (t target) storageNode(ctx context.Context, node, storage, kind string) (nodeInfo, error) {
+	c := t.gate.cfg.Connections[t.name]
+	api := nodes.New(t.client)
+	items, err := onlineNodes(ctx, api, c, node)
+	if err != nil || len(items) != 1 {
+		return nodeInfo{}, errors.New("select one online node")
+	}
+	n := items[0]
+	if err := n.inspectStorage(ctx, api, c.Storages); err != nil {
+		return nodeInfo{}, err
+	}
+	if len(stores(n, kind, storage, 0)) == 0 {
+		return nodeInfo{}, errors.New("no eligible storage for requested content")
+	}
+	return n, nil
+}

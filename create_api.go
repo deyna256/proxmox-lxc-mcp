@@ -25,77 +25,90 @@ func (op target) freeID(ctx context.Context, requested *int64) (int64, error) {
 	return id, nil
 }
 
-var imageName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.+-]*\.tar\.(gz|xz|zst)$`)
+var imageName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.+-]*\.(?i:tar(?:\.(?:gz|xz|zst|bz2))?)$`)
 var osAlias = regexp.MustCompile(`^[a-z][a-z0-9]*-[0-9]+(\.[0-9]+)?$`)
 
 func matchesImage(want, file string) bool {
-	return imageName.MatchString(file) && (file == want || osAlias.MatchString(want) && strings.HasPrefix(file, want+"-standard_") && strings.Contains(file, "_amd64.tar."))
+	return imageName.MatchString(file) && (want == "" || file == want || osAlias.MatchString(want) && strings.HasPrefix(file, want+"-standard_") && strings.Contains(file, "_amd64.tar"))
 }
 
-func (op *creation) localImages(ctx context.Context, node, storage, want string) ([]string, error) {
-	rows, err := nodes.New(op.client).ListStorageContent(ctx, node, storage, &nodes.ListStorageContentParams{Content: new("vztmpl")})
-	if err != nil {
+func (t target) localImages(ctx context.Context, node, storage, want string) ([]templateSource, error) {
+	rows, err := nodes.New(t.client).ListStorageContent(ctx, node, storage, &nodes.ListStorageContentParams{Content: new("vztmpl")})
+	if err != nil || rows == nil || *rows == nil {
 		return nil, errors.New("cannot list local images")
 	}
-	var found []string
+	var found []templateSource
 	for _, row := range *rows {
-		var entry struct{ Volid string }
-		if json.Unmarshal(row, &entry) != nil || entry.Volid == "" {
+		var v struct {
+			Volid       string
+			Size, Ctime int64
+		}
+		if json.Unmarshal(row, &v) != nil || v.Volid == "" {
 			return nil, errors.New("invalid local image response")
 		}
-		file, ok := strings.CutPrefix(entry.Volid, storage+":vztmpl/")
-		if ok && matchesImage(want, file) {
-			found = append(found, entry.Volid)
+		file, ok := strings.CutPrefix(v.Volid, storage+":vztmpl/")
+		if !ok || file == "" {
+			return nil, errors.New("unexpected local image volume")
+		}
+		if matchesImage(want, file) {
+			found = append(found, templateSource{Source: "image", Node: node, Image: v.Volid, Size: v.Size, Timestamp: v.Ctime})
 		}
 	}
 	return found, nil
 }
 
-func (op *creation) catalogueImage(ctx context.Context, n nodeInfo) (string, error) {
-	r := op.settings
-	rows, err := nodes.New(op.client).ListAplinfo(ctx, n.Name)
-	if err != nil {
-		return "", errors.New("cannot read the Proxmox appliance catalogue")
+func (t target) catalogue(ctx context.Context, node, want string) ([]templateSource, error) {
+	rows, err := nodes.New(t.client).ListAplinfo(ctx, node)
+	if err != nil || rows == nil || *rows == nil {
+		return nil, errors.New("cannot read the Proxmox appliance catalogue")
 	}
-	var image string
+	var found []templateSource
 	for _, row := range *rows {
 		var item struct {
 			Template, Type, Source string
 			Size                   json.Number
 		}
 		if json.Unmarshal(row, &item) != nil {
-			return "", errors.New("invalid catalogue entry")
+			return nil, errors.New("invalid catalogue entry")
 		}
 		if item.Source != "http://download.proxmox.com/images" && item.Source != "https://download.proxmox.com/images" {
 			continue
 		}
-		if (item.Type != "lxc" && item.Type != "openvz") || !matchesImage(r.OS, item.Template) {
+		if item.Type != "lxc" && item.Type != "openvz" || !matchesImage(want, item.Template) {
 			continue
 		}
-		if image != "" {
-			return "", errors.New("multiple catalogue matches, select one archive")
-		}
-		// Proxmox's catalogue commonly omits size. Require free space now
-		// and recheck root storage after the download.
-		size := int64(1)
+		var size int64
 		if item.Size != "" {
 			size, err = item.Size.Int64()
 			if err != nil || size <= 0 {
-				return "", errors.New("invalid image size")
+				return nil, errors.New("invalid image size")
 			}
 		}
-		if r.Storage == r.TemplateStorage {
-			size += int64(r.Disk) << 30
-		}
-		if size < 0 || len(stores(n, "vztmpl", r.TemplateStorage, size)) == 0 {
-			return "", errors.New("insufficient space for image and disk")
-		}
-		image = r.TemplateStorage + ":vztmpl/" + item.Template
+		found = append(found, templateSource{Source: "catalogue", Node: node, Image: item.Template, Size: size})
 	}
-	if image == "" {
-		return "", errors.New("no matching image in Proxmox catalogue")
+	return found, nil
+}
+
+func (t target) catalogueImage(ctx context.Context, n nodeInfo, storage, want string, reserve int64) (string, error) {
+	items, err := t.catalogue(ctx, n.Name, want)
+	if err != nil {
+		return "", err
 	}
-	return image, nil
+	if len(items) != 1 {
+		return "", errors.New("select one matching official archive using lxc_template available")
+	}
+	// Catalogue size is optional. Recheck root storage after downloading.
+	required := max(items[0].Size, 1) + reserve
+	if required < 0 || len(stores(n, "vztmpl", storage, required)) == 0 {
+		return "", errors.New("insufficient space for image and disk")
+	}
+	return storage + ":vztmpl/" + items[0].Image, nil
+}
+
+func (t target) downloadImage(ctx context.Context, node, storage, image string) (string, error) {
+	file := strings.TrimPrefix(image, storage+":vztmpl/")
+	raw, err := nodes.New(t.client).CreateAplinfo(ctx, node, &nodes.CreateAplinfoParams{Storage: storage, Template: file})
+	return t.taskResponse(node, "download", file, raw, err)
 }
 
 func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string, error) {
@@ -107,9 +120,7 @@ func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string,
 	id := strconv.FormatInt(p.VMID, 10)
 	switch p.Steps[i].Action {
 	case "lxc_template.download":
-		kind = "download"
-		id = strings.TrimPrefix(op.image, r.TemplateStorage+":vztmpl/")
-		raw, err = api.CreateAplinfo(ctx, p.Node, &nodes.CreateAplinfoParams{Storage: r.TemplateStorage, Template: id})
+		return op.downloadImage(ctx, p.Node, r.TemplateStorage, op.image)
 	case "lxc_create":
 		if op.clone != nil {
 			kind = "vzclone"
@@ -157,6 +168,10 @@ func (t target) taskResponse(node, kind, id string, raw *json.RawMessage, err er
 	if json.Unmarshal(*raw, &task) != nil {
 		return "", errors.New("invalid task response")
 	}
+	return t.checkTask(node, kind, id, task)
+}
+
+func (t target) checkTask(node, kind, id, task string) (string, error) {
 	ref, err := t.taskRef(node, task)
 	if err != nil || ref.kind != kind || ref.id != id {
 		return "", errTaskUnavailable
