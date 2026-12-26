@@ -2,11 +2,11 @@
 
 A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox VE.
 
-**Status** — The development build exposes four read-only tools over stdio.
+**Status** — The development build uses stdio. The default mode is read-only.
 Use `cluster_info` to discover resources, `lxc_list` to find containers,
 `lxc_get` to inspect runtime state and pending changes, and `task_get` to
-check a Proxmox task. In safe and full modes, `lxc_create` can also
-preview and create a guest from an OS image or a container template.
+check a Proxmox task. Use `lxc_disk` to list volumes. Safe and full modes
+also support creation, cloning, settings changes and disk growth.
 
 ## Run locally
 
@@ -92,6 +92,16 @@ Call `lxc_create` with `{"hostname":"demo","template":"200","dry_run":true}`.
 Use the template VMID as a string or its exact hostname. Full clones are
 the default. For a linked clone set `clone_mode` to `linked`. The server
 checks support before submitting the plan. See [clone options](docs/tools.md#cloning-templates).
+
+## Change resources
+
+Preview a memory change with `lxc_update` and
+`{"id":220,"memory":2048,"dry_run":true}`. List volumes with
+`lxc_disk` and `{"action":"list","id":220}`. To preview growing the
+root disk to 16 GiB, use `lxc_disk` with
+`{"action":"resize","id":220,"disk":"rootfs","size":16,"dry_run":true}`.
+Sizes are absolute. No operation here restarts the container.
+See [resource changes](docs/tools.md#resource-changes).
 
 ## Access policy
 

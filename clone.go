@@ -179,28 +179,6 @@ func (c *cloneState) planStorage(p *changePlan, n nodeInfo, override string) err
 	return nil
 }
 
-func resourceUpdate(before, after allocation, previous bool, onboot *bool) (nodes.UpdateLxcConfigParams, []string) {
-	var update nodes.UpdateLxcConfigParams
-	var changes []string
-	if after.Cores != before.Cores {
-		update.Cores = new(int64(after.Cores))
-		changes = append(changes, fmt.Sprintf("%d cores", after.Cores))
-	}
-	if after.Memory != before.Memory {
-		update.Memory = new(int64(after.Memory))
-		changes = append(changes, fmt.Sprintf("%d MiB memory", after.Memory))
-	}
-	if after.Swap != before.Swap {
-		update.Swap = new(int64(after.Swap))
-		changes = append(changes, fmt.Sprintf("%d MiB swap", after.Swap))
-	}
-	if onboot != nil && *onboot != previous {
-		update.Onboot = onboot
-		changes = append(changes, fmt.Sprintf("onboot=%t", *onboot))
-	}
-	return update, changes
-}
-
 func (clone *cloneState) addSteps(plan *changePlan, r preset, args createArgs) {
 	before, after := plan.Before, plan.After
 	mode := cmp.Or(args.CloneMode, "full")

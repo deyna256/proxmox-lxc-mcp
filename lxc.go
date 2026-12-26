@@ -26,6 +26,7 @@ type listArgs struct {
 }
 
 type getArgs struct {
+	renamedTo *string
 	lxcArgs
 	ID   *int64 `json:"id,omitempty" jsonschema:"Positive VMID. Omit when specifying name."`
 	Name string `json:"name,omitempty" jsonschema:"Exact hostname. Omit when specifying id."`
@@ -175,7 +176,7 @@ func getLXC(ctx context.Context, t target, a getArgs) (containerDetails, error) 
 	if err != nil {
 		return containerDetails{}, err
 	}
-	if err := c.refresh(ctx, t.client); err != nil {
+	if err := c.refresh(ctx, t.client, a.renamedTo); err != nil {
 		return containerDetails{}, err
 	}
 	result := containerDetails{Status: "completed", Connection: t.name, Container: fields.project(c)}

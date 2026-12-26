@@ -139,6 +139,34 @@ and tags. Other values, including raw mount and network settings, are
 withheld. If any withheld setting has a pending change, the response
 includes `other_pending: true` when pending data is requested.
 
+## Resource changes
+
+`lxc_update` accepts a target and one or more settings. Send only fields
+that should change. Use MiB for `memory` and `swap`, a boolean for `onboot`
+and an array of strings for `tags`. The server compares the current and
+pending configuration, then submits the checked configuration digest.
+If it changed, inspect the guest again before retrying.
+
+```json
+{"id":220,"memory":2048,"swap":0,"onboot":false}
+```
+
+`lxc_disk` supports `list` and `resize`. List returns managed volumes under
+`disks` with `disk`, `storage`, `mount_path` and `size_bytes`. Use the disk
+identifier and the desired total size in GiB. Shrinking, host bind
+mounts and device mounts are unsupported. Resolve pending volume
+changes before resizing.
+
+```json
+{"id":220,"action":"resize","disk":"mp0","size":32}
+```
+
+In safe mode, reducing CPU, memory or swap and growing a disk require
+approval. After verification, inspect `observed.current`, `observed.pending`
+and `restart_required`. The flag covers all pending settings on a running
+container, including pre-existing changes. The server never restarts it
+to apply changes.
+
 ## Storage and networking
 
 **`lxc_disk`** requires a target. Use `list` for managed volumes and mount

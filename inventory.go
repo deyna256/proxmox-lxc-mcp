@@ -57,33 +57,17 @@ func openClient(c connection) (pve.Client, error) {
 }
 
 func discover(ctx context.Context, client pve.Client, c connection, filter string) (inventory, error) {
-	result := inventory{Status: "completed", Nodes: []nodeInfo{}, Pools: []string{}}
+	result := inventory{Status: "completed", Pools: []string{}}
 	api := nodes.New(client)
-	rows, err := api.ListNodes(ctx)
+	var err error
+	result.Nodes, err = onlineNodes(ctx, api, c, filter)
 	if err != nil {
-		return inventory{}, errors.New("cannot list nodes, check TLS, credentials and access")
+		return inventory{}, err
 	}
-	for _, row := range *rows {
-		var item struct {
-			Node, Status string
-			MaxCPU       int
-			MaxMem       int64
-			Mem          *int64
-		}
-		if json.Unmarshal(row, &item) != nil || item.Node == "" {
-			return inventory{}, errors.New("invalid node response")
-		}
-		if item.Status != "online" || !c.Nodes.allows(item.Node) || filter != "" && item.Node != filter {
-			continue
-		}
-		n := nodeInfo{Name: item.Node, Cores: item.MaxCPU, Memory: item.MaxMem, Used: item.Mem, Storages: []storageInfo{}, Bridges: []string{}}
-		if err := n.inspect(ctx, api, c); err != nil {
+	for i := range result.Nodes {
+		if err := result.Nodes[i].inspect(ctx, api, c); err != nil {
 			return inventory{}, err
 		}
-		result.Nodes = append(result.Nodes, n)
-	}
-	if filter != "" && len(result.Nodes) == 0 {
-		return inventory{}, errors.New("node unavailable, omit node to list eligible nodes")
 	}
 	if c.Pools.deniesAll() {
 		return result, nil
@@ -162,4 +146,32 @@ func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowe
 		n.Storages = append(n.Storages, storageInfo{Name: s.Storage, Type: s.Type, Content: content, Available: s.Avail})
 	}
 	return nil
+}
+
+func onlineNodes(ctx context.Context, api nodes.Service, c connection, filter string) ([]nodeInfo, error) {
+	items := []nodeInfo{}
+	rows, err := api.ListNodes(ctx)
+	if err != nil {
+		return nil, errors.New("cannot list nodes, check TLS, credentials and access")
+	}
+	for _, row := range *rows {
+		var item struct {
+			Node, Status string
+			MaxCPU       int
+			MaxMem       int64
+			Mem          *int64
+		}
+		if json.Unmarshal(row, &item) != nil || item.Node == "" {
+			return nil, errors.New("invalid node response")
+		}
+		if item.Status != "online" || !c.Nodes.allows(item.Node) || filter != "" && item.Node != filter {
+			continue
+		}
+		n := nodeInfo{Name: item.Node, Cores: item.MaxCPU, Memory: item.MaxMem, Used: item.Mem, Storages: []storageInfo{}, Bridges: []string{}}
+		items = append(items, n)
+	}
+	if filter != "" && len(items) == 0 {
+		return nil, errors.New("node unavailable, omit node to list eligible nodes")
+	}
+	return items, nil
 }
