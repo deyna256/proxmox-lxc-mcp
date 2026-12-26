@@ -30,7 +30,8 @@ These milestones describe intended scope. See the [verification report](docs/ver
 
 ## v0.2.0
 
-Evaluate distribution through the MCP Registry. Use the
+Defer [MCP Registry publication](docs/registry.md) until a new image
+can prove ownership. Use the
 [agent comparison](docs/comparison.md) to guide changes to tool context
 and request counts while preserving task verification.
 
