@@ -6,18 +6,21 @@ build:
 
 format $mode="":
     #!/usr/bin/env bash
-    set -eu
+    set -euo pipefail
     case "$mode" in
-      "") go fmt ./... ;;
-      --check)
-        files=$(gofmt -l .)
-        if [[ -n "$files" ]]; then
-          echo "Run just format to format these files:"
-          echo "$files"
-          exit 1
-        fi ;;
+      "") flag=-w ;;
+      --check) flag=-l ;;
       *) exit 2 ;;
     esac
+    files=$(git ls-files -z --cached --others --exclude-standard -- '*.go' |
+      while IFS= read -r -d '' file; do
+        if [[ -f "$file" ]]; then printf '%s\0' "$file"; fi
+      done | xargs -0 -r gofmt "$flag" --)
+    if [[ -n "$files" ]]; then
+      echo "Run just format to format these files:"
+      echo "$files"
+      exit 1
+    fi
 
 deps $mode="":
     #!/usr/bin/env bash
@@ -36,7 +39,7 @@ test-unit:
     go test -short ./...
 
 test-integration:
-    go test -count=1 -run '^TestStdio$' ./...
+    go test -count=1 -run '^Test(Stdio|ClusterInfo)$' ./...
 
 test:
     go test -count=1 ./...

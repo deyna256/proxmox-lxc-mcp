@@ -2,13 +2,14 @@
 
 A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox VE.
 
-**Status** — The development build starts an MCP server over stdio. It
-supports initialization and tool discovery. The tool list is empty until
-the Proxmox integration lands. No credentials are needed.
+**Status** — The development build exposes one read-only tool,
+`cluster_info`, over stdio. It reports online nodes, CPU and memory,
+Proxmox versions, active storage and bridges, pools and preset names.
+Container management is planned.
 
 ## Run locally
 
-With Go 1.27 or later, build the executable and check its version.
+With Go 1.27.5 or later, build the executable and check its version.
 
 ```sh
 go build -o bin/proxmox-lxc-mcp .
@@ -19,6 +20,47 @@ Set your MCP client's command to the absolute path of the executable.
 The default command and `serve` both read MCP requests from stdin, reserve
 stdout for protocol messages and exit when stdin closes. Run `help` for
 offline usage instructions.
+
+## Connect to Proxmox
+
+For one connection, set `PROXMOX_URL` to an HTTPS origin such as
+`https://pve.example.org:8006` and supply `PROXMOX_TOKEN` through your
+client's environment in `user@realm!tokenid=secret` format. The connection
+name is `default`. Without either variable the tool list is empty.
+Providing only one variable fails at startup.
+
+For multiple connections or a private CA, run
+`./bin/proxmox-lxc-mcp serve --config config.yaml`. The file replaces
+the implicit connection. Here is a minimal restricted example.
+
+```yaml
+connections:
+  lab:
+    url: https://pve.example.org:8006
+    token: "${PVE_LAB_TOKEN}"
+    nodes: [pve1]
+    storages: [local, local-lvm]
+    bridges: [vmbr0]
+    pools: [lab]
+presets:
+  dev:
+    os: debian-13
+    cores: 2
+    memory: 4096
+    disk: 24
+```
+
+TLS verification is always enabled. Set `ca_file` on a connection to a
+PEM CA file if your system trust store lacks the issuer. Omitted allowlists
+use the token's visibility. An empty list permits nothing. The current
+build accepts only `stdio` and `readonly`. The full specification describes
+future settings.
+
+Call `cluster_info` with `{}` for a single connection, or pass
+`{"connection":"lab","node":"pve1"}` to select an online node. The
+connection name is required when several are configured. Capacity values
+use bytes. Storage capabilities reflect the visible content types
+`rootdir` and `vztmpl`. They do not guarantee permission to create guests.
 
 ## Project guide
 

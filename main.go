@@ -21,8 +21,11 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "Usage: proxmox-lxc-mcp [serve|help|version]"
-	if len(args) > 1 {
+	const usage = "Usage: " + name + " [serve [--config FILE]|help|version]"
+	var path string
+	if len(args) == 3 && args[0] == "serve" && args[1] == "--config" && args[2] != "" {
+		path = args[2]
+	} else if len(args) > 1 {
 		return fmt.Errorf("unexpected arguments\n%s", usage)
 	}
 	if len(args) == 1 {
@@ -38,8 +41,14 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return fmt.Errorf("unknown command %q\n%s", args[0], usage)
 		}
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: name, Version: version}, &mcp.ServerOptions{
-		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
-	})
+	cfg, err := loadConfig(path)
+	if err != nil {
+		return err
+	}
+	server, closeServer, err := newServer(cfg)
+	if err != nil {
+		return err
+	}
+	defer closeServer()
 	return server.Run(ctx, &mcp.StdioTransport{})
 }

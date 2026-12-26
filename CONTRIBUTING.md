@@ -64,7 +64,7 @@ notes, commit bodies and trailers. Keep local experiments in ignored
 For documentation, run `git diff --cached --check`, follow changed links,
 parse examples and check them against the contracts.
 
-Use Go 1.27 or later and [just](https://github.com/casey/just).
+Use Go 1.27.5 or later and [just](https://github.com/casey/just).
 Run `just ci` for the same checks as GitHub Actions. No cluster is required.
 
 | Command | Purpose |
@@ -74,7 +74,7 @@ Run `just ci` for the same checks as GitHub Actions. No cluster is required.
 | `just deps` | Tidy and verify modules. Add `--check` to check only. |
 | `just lint` | Run Go vet |
 | `just test-unit` | Run fast tests |
-| `just test-integration` | Build the binary and test it over stdio |
+| `just test-integration` | Check stdio and discovery against a local HTTPS fixture |
 | `just test` | Run all tests |
 
 Use `go test -race ./...` for concurrent code.
