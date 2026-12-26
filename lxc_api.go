@@ -74,6 +74,8 @@ func (c *containerInfo) refresh(ctx context.Context, client pve.Client, renamedT
 	raw, err := client.GetBytesCtx(ctx, path, nil)
 	var response struct {
 		Data struct {
+			UID                   string
+			HA                    struct{ Managed *pve.PVEBool }
 			VMID                  json.Number
 			Status                string
 			Name                  *string
@@ -94,6 +96,8 @@ func (c *containerInfo) refresh(ctx context.Context, client pve.Client, renamedT
 		c.Name = *state.Name
 	}
 	c.Status = state.Status
+	c.uid = state.UID
+	c.unmanaged = state.HA.Managed != nil && !state.HA.Managed.Bool()
 	if state.CPUs != nil {
 		c.Cores = state.CPUs.Int()
 	}

@@ -17,12 +17,13 @@ import (
 // Raw config retains indexed fields such as mp0 and net1 which the generated
 // response struct does not capture. Never return the raw values to the client.
 type guestConfig struct {
-	volumeSpecs                               map[string]string
-	Digest, Hostname, Lock, Description, Tags string
-	Template, Unprivileged, Onboot            pve.PVEBool
-	Cores, Memory, Swap                       int
-	Volumes                                   []volume
-	Bridges                                   []string
+	unusedStores                               []string
+	volumeSpecs                                map[string]string
+	Digest, Hostname, Lock, Description, Tags  string
+	Protection, Template, Unprivileged, Onboot pve.PVEBool
+	Cores, Memory, Swap                        int
+	Volumes                                    []volume
+	Bridges                                    []string
 }
 
 type volume struct {
@@ -32,7 +33,7 @@ type volume struct {
 	Bytes int64  `json:"size_bytes"`
 }
 
-var indexedSetting = regexp.MustCompile(`^(mp|net|dev)[0-9]+$`)
+var indexedSetting = regexp.MustCompile(`^(mp|net|dev|unused)[0-9]+$`)
 
 func property(spec, key string) string {
 	for field := range strings.SplitSeq(spec, ",") {
@@ -101,6 +102,12 @@ func (t target) readConfig(ctx context.Context, node string, id int64, current b
 			if bridge != "" {
 				cfg.Bridges = append(cfg.Bridges, bridge)
 			}
+		case strings.HasPrefix(key, "unused"):
+			store, volume, ok := strings.Cut(strings.TrimPrefix(spec, "volume="), ":")
+			if !ok || !validName(store) || volume == "" || strings.ContainsAny(store, "/=,") {
+				store = ""
+			}
+			cfg.unusedStores = append(cfg.unusedStores, store)
 		case strings.HasPrefix(key, "dev"):
 			return guestConfig{}, errors.New("device mounts are unsupported")
 		default:
@@ -114,6 +121,7 @@ func (t target) readConfig(ctx context.Context, node string, id int64, current b
 	}
 	slices.SortFunc(cfg.Volumes, func(a, b volume) int { return strings.Compare(b.Key, a.Key) })
 	slices.Sort(cfg.Bridges)
+	slices.Sort(cfg.unusedStores)
 	if len(cfg.Volumes) == 0 || cfg.Volumes[0].Key != "rootfs" {
 		return guestConfig{}, errors.New("root volume unavailable")
 	}

@@ -176,7 +176,7 @@ func (op *creation) Plan(ctx context.Context) (changePlan, error) {
 	if err != nil {
 		return changePlan{}, err
 	}
-	id, err := op.nextID(ctx)
+	id, err := op.freeID(ctx, op.args.VMID)
 	if err != nil {
 		return changePlan{}, err
 	}

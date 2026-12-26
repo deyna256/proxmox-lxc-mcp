@@ -96,6 +96,12 @@ func connect(t *testing.T, cfg config) *testClient {
 	}
 	if writable {
 		want["lxc_update"] = false
+		want["lxc_delete"] = false
+		for _, action := range []string{"start", "shutdown", "stop", "restart"} {
+			if !applies(cfg.DisabledTools, "lxc_power."+action) {
+				want["lxc_power"] = false
+			}
+		}
 		want["lxc_create"] = false
 	}
 	for _, name := range cfg.DisabledTools {

@@ -12,14 +12,14 @@ import (
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 )
 
-func (op *creation) nextID(ctx context.Context) (int64, error) {
-	raw, err := cluster.New(op.client).ListNextid(ctx, &cluster.ListNextidParams{Vmid: op.args.VMID})
+func (op target) freeID(ctx context.Context, requested *int64) (int64, error) {
+	raw, err := cluster.New(op.client).ListNextid(ctx, &cluster.ListNextidParams{Vmid: requested})
 	var num json.Number
 	if err != nil || raw == nil || json.Unmarshal(*raw, &num) != nil {
 		return 0, errors.New("cannot confirm a free VMID, check the requested ID and cluster access")
 	}
 	id, err := num.Int64()
-	if err != nil || id < 100 || id > 999999999 || op.args.VMID != nil && *op.args.VMID != id {
+	if err != nil || id < 100 || id > 999999999 || requested != nil && *requested != id {
 		return 0, errors.New("invalid or conflicting VMID")
 	}
 	return id, nil
@@ -137,12 +137,16 @@ func (op *creation) ApplyStep(ctx context.Context, p changePlan, i int) (string,
 	case "lxc_disk.resize":
 		return op.resize(ctx, p.Node, id, "rootfs", r.Disk, op.clone.digest)
 	case "lxc_power.start":
-		kind = "vzstart"
-		raw, err = api.CreateLxcStatusStart(ctx, p.Node, id, nil)
+		return op.start(ctx, p.Node, id)
 	default:
 		return "", errors.New("unexpected creation step")
 	}
 	return op.taskResponse(p.Node, kind, id, raw, err)
+}
+
+func (t target) start(ctx context.Context, node, id string) (string, error) {
+	raw, err := nodes.New(t.client).CreateLxcStatusStart(ctx, node, id, nil)
+	return t.taskResponse(node, "vzstart", id, raw, err)
 }
 
 func (t target) taskResponse(node, kind, id string, raw *json.RawMessage, err error) (string, error) {
