@@ -1,0 +1,82 @@
+# Architecture
+
+One Go binary uses the [Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk)
+and [proxmox-apiclient-go](https://github.com/fivetwenty-io/proxmox-apiclient-go)
+(v3 module). The initial target is Proxmox VE 9.x. Check capabilities per
+node. Generated API coverage alone does not establish runtime compatibility.
+
+## Request path
+
+1. Authenticate the caller and resolve a connection visible to that caller.
+2. Validate the action and inputs. Query only the inventory needed to resolve
+   references. Filter inaccessible objects before matching or counting them.
+3. Build a plan from current and pending state. Check every affected resource,
+   including source and destination storage, against the effective policy.
+4. Return the plan for a preview. Otherwise collect required approvals, then
+   recheck the caller, target and plan. Reject stale decisions. Use Proxmox
+   configuration digests for conditional updates where supported.
+5. Execute through the API adapter, observe tasks and verify the outcome.
+   Return a sanitized result and record the audit event.
+
+Keep protocol mapping in handlers, decisions in plain Go and generated types
+inside the adapter. Use bounded concurrency and propagate deadlines. Never
+fall back to host SSH, shell commands or direct filesystem access to guests.
+
+## Transports and identity
+
+Stdio uses one local identity. Reserve stdout for MCP. Streamable HTTP binds
+to loopback by default. Validate Origin and require TLS for external access.
+For a private deployment, configure a separate high-entropy bearer credential
+per client. This mode requires clients that support configured headers. It
+does not provide OAuth discovery or an authorization server.
+
+The following fragment replaces the transport in the [example](../SPEC.md)
+and adds two clients.
+
+```yaml
+transport: http
+http:
+  listen: "127.0.0.1:8080"
+  clients:
+    observer:
+      token: "${OBSERVER_TOKEN}"
+      mode: readonly
+      connections: [lab]
+    operator:
+      token: "${OPERATOR_TOKEN}"
+      mode: safe
+      connections: [lab]
+      nodes: [pve1]
+```
+
+Reject missing, duplicate or invalid credentials. Keep client credentials
+separate from upstream tokens. Never forward a client token to Proxmox.
+Use the least permissive mode and intersect allowlists across server,
+connection and client. Combine denials and required approvals. Apply the
+lowest resource ceiling. Hide unavailable tools and restrict grouped actions
+in discovery. Enforce the same checks on direct calls and task lookups.
+
+Use negotiated MCP elicitation to show the exact target, change and
+consequences. Bind approval to one caller and one plan for one invocation.
+Refusal, cancellation or missing client support prevents execution.
+A tool argument such as `confirm: true` cannot authorize a change.
+
+## Recovery
+
+Proxmox owns inventory and tasks. No database, job queue or server-side
+idempotency keys are required. Track the connection, node and native UPID
+for each accepted asynchronous step. A timeout ends observation only.
+A disconnect can leave an operation running.
+
+After a lost response, inspect inventory and task history before attempting
+another write. Report unknown outcomes honestly. Never retry a write
+automatically. If cloning completes after the wait expires, polling reports
+the clone outcome only. The client must inspect the new container and
+request any remaining settings or start operation separately.
+
+## Audit
+
+Write JSON events for mutations, denials and outcomes to stderr or a
+configured file. Include time, caller, connection, target, action, decision
+and task reference when available. Distinguish previews from writes.
+Exclude tokens, headers, keys, raw payloads and private task logs.

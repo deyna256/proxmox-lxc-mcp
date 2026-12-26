@@ -1,0 +1,10 @@
+.local/
+.env
+.env.*
+!.env.example
+/config.yaml
+/config.yml
+/bin/
+/dist/
+/proxmox-lxc-mcp
+/coverage.out
