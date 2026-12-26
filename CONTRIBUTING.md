@@ -90,6 +90,32 @@ with `Nit:` and requests for clarification with `Question:`. Summarize
 blocking findings, optional suggestions and checks performed. Recheck fixes
 on the latest commit. Maintainers merge after review and required checks pass.
 
+## Upstream checks
+
+Dependabot checks Go modules and GitHub Actions weekly. Review each update
+and run the normal PR checks. No dependency or schema update merges automatically.
+
+The weekly Proxmox API comparison also supports manual dispatch. Run
+`just schema-check` locally with curl and GNU diff. This downloads the
+[public API viewer data](https://pve.proxmox.com/pve-docs/api-viewer/apidoc.js)
+without cluster access. Only the JSON array is parsed. The job fails on
+download or parsing errors, missing operations and changed contracts.
+The diff identifies the method, path and field. It covers token support,
+structured permission checks, parameters and responses. Runtime support
+still needs verification on the target Proxmox version.
+
+When adding a Proxmox call, include its method and path in
+`internal/schema/operations.txt`. Review upstream differences against
+the adapter and tests before replacing the baseline in the same PR.
+From the repository root, use these commands to render a candidate.
+
+```sh
+mkdir -p .local
+curl -fsS https://pve.proxmox.com/pve-docs/api-viewer/apidoc.js -o .local/apidoc.js
+just schema .local/apidoc.js > .local/candidate.txt
+diff -U0 internal/schema/baseline.txt .local/candidate.txt
+```
+
 ## License
 
 By contributing, you agree to offer your contribution under both the
