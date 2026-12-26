@@ -37,6 +37,8 @@ type writeOptions struct {
 }
 
 type writeResult struct {
+	TargetNode      string            `json:"target_node,omitempty"`
+	ObservedNode    string            `json:"observed_node,omitempty"`
 	Image           string            `json:"image,omitempty"`
 	Networks        *[]network        `json:"networks,omitempty"`
 	PendingNetworks []network         `json:"pending_networks,omitempty"`
@@ -82,6 +84,9 @@ func (g *writeGate) record(name string, p changePlan, decision, task string) err
 	event := map[string]any{"time": time.Now().UTC(), "caller": "stdio", "connection": name, "node": p.Node, "actions": names, "decision": decision}
 	if p.VMID > 0 {
 		event["vmid"] = p.VMID
+	}
+	if p.Destination != "" {
+		event["target_node"] = p.Destination
 	}
 	if p.Image != "" {
 		event["image"] = p.Image
@@ -139,7 +144,7 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 		return deny(plan, err)
 	}
 	if opts.DryRun {
-		result := writeResult{Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Status: "preview", Steps: plan.Steps, Approval: checked.required}
+		result := writeResult{TargetNode: plan.Destination, Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Status: "preview", Steps: plan.Steps, Approval: checked.required}
 		return nil, result, g.record(t.name, plan, "preview", "")
 	}
 	if checked.required {
@@ -177,7 +182,7 @@ func (t target) beforeStep(ctx context.Context, checked checkedPlan) error {
 
 func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wait bool) (*mcp.CallToolResult, writeResult, error) {
 	plan := checked.plan
-	out := writeResult{Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Steps: plan.Steps}
+	out := writeResult{TargetNode: plan.Destination, Image: plan.Image, Connection: t.name, Node: plan.Node, ID: plan.VMID, Previous: plan.Previous, Steps: plan.Steps}
 	for _, s := range plan.Steps {
 		out.RemainingSteps = append(out.RemainingSteps, s.Action)
 	}
@@ -235,7 +240,7 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 			}
 			return nil, out, nil
 		case "completed":
-			if err := op.VerifyStep(ctx, plan, i, &out); err != nil {
+			if err := awaitInventory(ctx, op, plan, i, &out); err != nil {
 				out.Status, out.Code, out.Message = "partial", "verification_failed", "Could not verify the completed step. Inspect the resource before continuing."
 				record()
 				return toolFailure(out)
@@ -252,9 +257,10 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 }
 
 func awaitInventory(ctx context.Context, op mutation, p changePlan, i int, out *writeResult) error {
-	for {
+	// A completed task can precede the cluster inventory refresh.
+	for attempt := 0; ; attempt++ {
 		err := op.VerifyStep(ctx, p, i, out)
-		if !errors.Is(err, errAwaitInventory) {
+		if !errors.Is(err, errAwaitInventory) || out.TaskID != "" && attempt >= 4 {
 			return err
 		}
 		select {

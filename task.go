@@ -83,7 +83,11 @@ func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
 		// Shared archives can be removed from a different node.
 		node = ""
 	}
-	if c.Pools != nil || ref.kind == "imgdel" && c.Nodes != nil {
+	// Migration tasks stay on the source after the guest moves.
+	if ref.kind == "vzmigrate" {
+		node = ""
+	}
+	if c.Pools != nil || node == "" && c.Nodes != nil {
 		id, err := strconv.ParseInt(owner, 10, 64)
 		if err != nil || id <= 0 || !strings.HasPrefix(ref.kind, "vz") && ref.kind != "resize" && ref.kind != "move_volume" && ref.kind != "imgdel" {
 			return taskResult{}, errTaskUnavailable

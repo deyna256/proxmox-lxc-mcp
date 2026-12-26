@@ -111,6 +111,7 @@ func connect(t *testing.T, cfg config) *testClient {
 		}
 	}
 	if writable {
+		want["lxc_migrate"] = false
 		want["lxc_update"] = false
 		want["lxc_delete"] = false
 		want["lxc_create"] = false

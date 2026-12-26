@@ -40,6 +40,43 @@ for units, defaults and approval rules.
 | `lxc_delete` | Stopped target only. Reject running containers. Preserve separate backups. | Removed ID and verification result |
 | `task_get` | Connection, node and task_id from a previous call. Read only. | Native task state, exit status when known and sanitized error on failure |
 
+## Migration
+
+Use `lxc_migrate` for one container outside HA management. Select a
+different online node in the same cluster. For example, preview a move
+of a running guest with local disks on two storage systems.
+
+```json
+{
+  "id": 220,
+  "target_node": "pve2",
+  "target_storage": "ssd:fast,data:bulk",
+  "restart": true,
+  "dry_run": true
+}
+```
+
+Omit `target_storage` to preserve storage names. A single storage ID
+selects a destination for all local volumes. In a comma-separated mapping,
+unlisted storage names are preserved. Shared volumes stay in place and
+must be accessible on both nodes. Local linked clones are unsupported.
+Local snapshots require matching ZFS pool or Btrfs storage types.
+The server checks Proxmox migration eligibility, CPU and memory,
+destination bridges, volume ownership on local storage and aggregate
+disk space. Detached and snapshot-only volumes count toward the disk limit.
+
+Safe mode requires approval. A stopped guest stays stopped. Running
+guests require `restart: true`. Expect downtime while Proxmox shuts down
+the guest, applies pending changes, moves its data and restarts it.
+Avoid concurrent changes because Proxmox does not accept a migration
+configuration digest.
+
+The result keeps the source in `node` and the requested destination in
+`target_node`. Check `observed_node` and `observed_state` after completion.
+A timeout only stops waiting. Follow the returned `task_id` on the source
+node with `task_get`, then use `lxc_get` by ID without a node filter to
+confirm the current placement before retrying.
+
 ## Power and deletion
 
 These operations require an unlocked, non-template guest outside HA

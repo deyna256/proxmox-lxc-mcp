@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -187,4 +188,12 @@ func volumeIdentity(spec string) (string, string, error) {
 		return "", "", errors.New("expected a managed volume ID")
 	}
 	return store, id, nil
+}
+
+func (actual guestConfig) sameSettings(saved guestConfig) bool {
+	return !actual.Template.Bool() && actual.Hostname == saved.Hostname &&
+		actual.Cores == saved.Cores && actual.Memory == saved.Memory && actual.Swap == saved.Swap &&
+		actual.Unprivileged == saved.Unprivileged && actual.Onboot == saved.Onboot &&
+		actual.Protection == saved.Protection && actual.Tags == saved.Tags &&
+		maps.EqualFunc(actual.networks, saved.networks, maps.Equal[netFields, netFields])
 }

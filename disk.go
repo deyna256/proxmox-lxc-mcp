@@ -283,7 +283,7 @@ func (op *diskChange) VerifyStep(ctx context.Context, p changePlan, _ int, out *
 			return op.verifySource(ctx, p)
 		}
 	case "delete":
-		sizes, err := op.volumeSizes(ctx, p.Node, p.VMID, source.Store)
+		sizes, err := op.storageVolumes(ctx, p.Node, p.VMID, source.Store)
 		_, exists := sizes[source.ID]
 		if err == nil && !exists && !slices.ContainsFunc(out.Disks, func(v volume) bool { return v.ID == source.ID }) {
 			return nil
