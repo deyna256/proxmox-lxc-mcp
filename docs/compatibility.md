@@ -12,7 +12,7 @@ target for v1.0.0. It does not announce a release.
 | Current source | Go MCP SDK v1.9.1 and Inspector 2.21.0 over stdio and Streamable HTTP | Local HTTPS fixture. Inspector warns about nullable fields |
 | Proxmox VE 9.x | [Single-node 9.3.1 checks](verification.md#tested-scope), directory storage, Debian 13 | Other versions and storage need verification. No live cross-node coverage |
 | Proxmox VE 8 and older | Unsupported | No compatibility guarantee |
-| Distribution | [Native archives](../README.md#installation-options) and Linux amd64 OCI image | [Registry deferred](registry.md). Cross-compilation alone does not verify upgrades |
+| Distribution | [Native archives](setup.md#installation-options) and Linux amd64 OCI image | [Registry deferred](registry.md). Cross-compilation alone does not verify upgrades |
 
 The review covered project issues and recorded tests. No independent user
 migration reports were available. Delayed inventory after a clone and

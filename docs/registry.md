@@ -2,7 +2,7 @@
 
 **Defer publication for v0.1.0.** The released image works with a local
 stdio client, but lacks the ownership label required by the official MCP
-Registry. Keep using the [release archives or Docker](../README.md#installation-options).
+Registry. Keep using the [release archives or Docker](setup.md#installation-options).
 Do not replace an existing release to add the label.
 
 ## Release evidence
