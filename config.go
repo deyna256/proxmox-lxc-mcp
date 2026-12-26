@@ -15,6 +15,10 @@ import (
 )
 
 type config struct {
+	DisabledTools  []string `yaml:"disabled_tools"`
+	ConfirmActions []string `yaml:"confirm_actions"`
+	Audit          struct{ Destination string }
+
 	Transport   string
 	Mode        string
 	Connections map[string]connection
@@ -22,6 +26,10 @@ type config struct {
 }
 
 type connection struct {
+	Protected       []int64 `yaml:"protected_vmids"`
+	AllowPrivileged bool    `yaml:"allow_privileged"`
+	Limits          limits
+
 	URL      endpoint
 	Token    string
 	CAFile   string `yaml:"ca_file"`
@@ -96,7 +104,7 @@ func (cfg *config) fromFile(path string) error {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	var doc yaml.Node
-	if yaml.Unmarshal(data, &doc) != nil || !validValues(&doc) ||
+	if yaml.Unmarshal(data, &doc) != nil || !validValues(&doc, "") ||
 		decoder.Decode(cfg) != nil || decoder.Decode(&doc) != io.EOF {
 		return errors.New("invalid YAML configuration, check field names, types and empty values")
 	}
@@ -117,10 +125,25 @@ func (cfg config) resolveTokens() {
 }
 
 func (cfg config) validate() error {
-	if cfg.Mode != "readonly" || cfg.Transport != "stdio" {
-		return errors.New("only readonly mode over stdio is supported")
+	if !slices.Contains([]string{"readonly", "safe", "full"}, cfg.Mode) || cfg.Transport != "stdio" {
+		return errors.New("expected readonly, safe or full mode over stdio")
+	}
+	for _, action := range cfg.DisabledTools {
+		if !knownAction(action) {
+			return errors.New("unknown disabled tool or action")
+		}
+	}
+	for _, action := range cfg.ConfirmActions {
+		if !knownWrite(action) {
+			return errors.New("unknown confirmation action")
+		}
 	}
 	for name, c := range cfg.Connections {
+		for _, id := range c.Protected {
+			if id <= 0 {
+				return errors.New("invalid protected VMID")
+			}
+		}
 		if !validName(name) || c.URL.host == "" || !tokenPattern.MatchString(c.Token) {
 			return errors.New("invalid connection name, URL or API token")
 		}
@@ -145,24 +168,39 @@ func validName(s string) bool { return s != "" && s == strings.TrimSpace(s) }
 
 // Check tags before decoding. YAML otherwise truncates floats, coerces
 // list entries to strings and treats null as an omitted allowlist.
-func validValues(n *yaml.Node) bool {
+func validValues(n *yaml.Node, key string) bool {
 	switch n.Kind {
-	case yaml.ScalarNode:
-		return n.ShortTag() == "!!str" || n.ShortTag() == "!!int"
-	case yaml.SequenceNode:
-		for _, v := range n.Content {
-			if v.Kind != yaml.ScalarNode || v.ShortTag() != "!!str" {
+	case yaml.MappingNode:
+		for i := 0; i < len(n.Content); i += 2 {
+			field := n.Content[i]
+			if field.ShortTag() != "!!str" || !validValues(n.Content[i+1], field.Value) {
 				return false
 			}
 		}
-		return true
-	case yaml.AliasNode:
-		return false
-	}
-	for _, child := range n.Content {
-		if !validValues(child) {
-			return false
+	case yaml.SequenceNode:
+		tag := "!!str"
+		if key == "protected_vmids" {
+			tag = "!!int"
 		}
+		for _, v := range n.Content {
+			if v.Kind != yaml.ScalarNode || v.ShortTag() != tag {
+				return false
+			}
+		}
+	case yaml.ScalarNode:
+		switch key {
+		case "allow_privileged":
+			return n.ShortTag() == "!!bool"
+		case "max_cores", "max_disk", "max_memory":
+			var limit int
+			return n.ShortTag() == "!!int" && n.Decode(&limit) == nil && limit > 0
+		default:
+			return n.ShortTag() == "!!str" || n.ShortTag() == "!!int"
+		}
+	case yaml.DocumentNode:
+		return len(n.Content) == 1 && validValues(n.Content[0], "")
+	default:
+		return false
 	}
 	return true
 }

@@ -23,14 +23,21 @@ type target struct {
 	name   string
 	client pve.Client
 	policy connection
+	gate   *writeGate
 }
 
 func newServer(cfg config) (*mcp.Server, func(), error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: name, Version: version}, &mcp.ServerOptions{
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 	})
+	audit, closeAudit, err := auditOutput(cfg.Audit.Destination)
+	if err != nil {
+		return nil, nil, err
+	}
+	gate := &writeGate{cfg: &cfg, audit: audit}
 	clients := make(map[string]target)
 	closeServer := func() {
+		closeAudit()
 		for _, c := range clients {
 			c.client.Close()
 		}
@@ -41,7 +48,7 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 			closeServer()
 			return nil, nil, err
 		}
-		clients[name] = target{name, client, c}
+		clients[name] = target{name, client, c, gate}
 	}
 	if len(clients) == 0 {
 		return server, closeServer, nil
@@ -55,6 +62,7 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	})
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
+	server.RemoveTools(cfg.DisabledTools...)
 	return server, closeServer, nil
 }
 

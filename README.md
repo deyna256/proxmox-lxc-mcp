@@ -51,9 +51,8 @@ presets:
 
 TLS verification is always enabled. Set `ca_file` on a connection to a
 PEM CA file if your system trust store lacks the issuer. Omitted allowlists
-use the token's visibility. An empty list permits nothing. The current
-build accepts only `stdio` and `readonly`. The full specification describes
-future settings.
+use the token's visibility. An empty list permits nothing. The current build
+supports stdio. The full specification describes future settings.
 
 Call `cluster_info` with `{}` for a single connection, or pass
 `{"connection":"lab","node":"pve1"}` to select an online node. The
@@ -68,6 +67,27 @@ For a single connection, call `lxc_list` with
 with `lxc_get`, for example `{"id":220}`. An exact name also works.
 If several containers share that name, select a visible ID or specify
 the node. See the [read examples](docs/tools.md#reading-containers).
+
+## Access policy
+
+Only read tools are published. Use `disabled_tools` to remove tools from
+discovery and block direct calls. For example, add the following settings
+to the top level of the connection file.
+
+```yaml
+mode: readonly
+disabled_tools: [lxc_get]
+audit:
+  destination: stderr
+```
+
+The internal write policy also accepts `safe` and `full`. Neither mode
+adds write tools to this build. The default `readonly` blocks even previews.
+Use `confirm_actions` to require interactive approval for an entire tool
+or a specific action such as `lxc_power.start`. Per connection, use
+`protected_vmids`, `allow_privileged` (default false) and positive limits
+for `max_cores`, `max_memory` (MiB) and `max_disk` (GiB across managed disks).
+See the [access rules](SPEC.md#access) and [approval flow](docs/architecture.md#approval-flow).
 
 ## Project guide
 

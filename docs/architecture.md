@@ -56,10 +56,26 @@ connection and client. Combine denials and required approvals. Apply the
 lowest resource ceiling. Hide unavailable tools and restrict grouped actions
 in discovery. Enforce the same checks on direct calls and task lookups.
 
+## Approval flow
+
 Use negotiated MCP elicitation to show the exact target, change and
 consequences. Bind approval to one caller and one plan for one invocation.
 Refusal, cancellation or missing client support prevents execution.
 A tool argument such as `confirm: true` cannot authorize a change.
+
+For stdio, the caller is the local session. The write adapter builds a
+read-only plan with every affected resource, a summary of each step,
+resulting allocations and a configuration digest where supported. The
+adapter must submit the checked digest with conditional API calls.
+A preview returns the steps and approval requirement without prompting.
+
+Older clients use form elicitation within the call. Starting with protocol
+2026-07-28 the server returns an input request. Its random reference is
+single-use, expires after five minutes and is bound to the session,
+connection, tool, arguments and plan. The server holds up to 128 outstanding
+references in memory. Restarting invalidates them. The server rebuilds
+the plan and rechecks policy before applying it. A stale plan requires a
+fresh invocation.
 
 ## Recovery
 
