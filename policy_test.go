@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,7 +35,7 @@ func (r *recorder) Apply(_ context.Context, p changePlan) (string, error) {
 	r.writes++
 	r.applied = p
 	if r.fail {
-		return "", errors.New("secret upstream response")
+		return "UPID:node:task", errors.New("secret upstream response")
 	}
 	return "UPID:node:task", nil
 }
@@ -73,13 +75,14 @@ func TestPolicy(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			cfg := config{Mode: "full"}
+			cfg := config{Mode: "full", Connections: map[string]connection{"lab": {}}}
 			var c connection
 			r := exampleChange()
 			tc.deny(&cfg, &c, &r.plan)
+			cfg.Connections["lab"] = c
 			gate := writeGate{cfg: &cfg, audit: &buf}
 			for _, preview := range []bool{false, true} {
-				if _, _, err := (target{name: "lab", policy: c, gate: &gate}).write(t.Context(), nil, r, preview); err == nil {
+				if _, _, err := (target{name: "lab", gate: &gate}).write(t.Context(), nil, r, preview); err == nil {
 					t.Fatal("expected denial")
 				}
 			}
@@ -109,7 +112,7 @@ func TestApproval(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			cfg := config{Mode: tc.mode}
+			cfg := config{Mode: tc.mode, Connections: map[string]connection{"lab": {}}}
 			gate := writeGate{cfg: &cfg, audit: &buf}
 			r := exampleChange()
 			r.stale, r.fail = tc.stale, tc.fail
@@ -136,20 +139,12 @@ func TestApproval(t *testing.T) {
 				if tc.preview && (!returnResult.Approval || len(returnResult.Steps) != 1) {
 					t.Error("missing preview details")
 				}
-				if input == nil {
+				if input == nil || input.IsError {
 					close(done)
 				}
 				return input, returnResult, err
 			})
-			a, b := mcp.NewInMemoryTransports()
-			if _, err := srv.Connect(t.Context(), a, nil); err != nil {
-				t.Fatal(err)
-			}
-			client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, opts).Connect(t.Context(), b, sessionOpts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer client.Close()
+			client := testSession(t, srv, opts, sessionOpts)
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "probe", Arguments: struct{}{}})
 			if err != nil {
 				t.Fatal(err)
@@ -174,8 +169,14 @@ func TestOneUseApproval(t *testing.T) {
 	var a approvals
 	session := new(mcp.ServerSession)
 	plan := exampleChange().plan
-	stamp := snapshot(nil, "lab", plan)
-	other := snapshot(nil, "other", plan)
+	stamp, err := snapshot(nil, "lab", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := snapshot(nil, "other", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		session *mcp.ServerSession
 		stamp   [32]byte
@@ -212,24 +213,15 @@ connections:
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := cfg.Connections["lab"]
-	if required, err := cfg.authorize(c, exampleChange().plan); err != nil || !required {
+	if required, err := cfg.authorize("lab", exampleChange().plan); err != nil || !required {
 		t.Fatalf("configured approval ignored: %v", err)
 	}
 	srv, cleanup, err := newServer(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cleanup()
-	a, b := mcp.NewInMemoryTransports()
-	if _, err := srv.Connect(t.Context(), a, nil); err != nil {
-		t.Fatal(err)
-	}
-	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), b, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	t.Cleanup(cleanup)
+	client := testSession(t, srv, nil, nil)
 	tools, err := client.ListTools(t.Context(), nil)
 	if err != nil || len(tools.Tools) != 2 {
 		t.Fatalf("disabled tool discovery: %v", err)
@@ -256,15 +248,21 @@ connections:
 }
 
 func TestRecheckBeforeWrite(t *testing.T) {
-	for _, change := range []string{"digest", "policy", "cancel"} {
+	for _, change := range []string{"digest", "policy", "cancel", "connection", "removed", "during audit"} {
 		t.Run(change, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			cfg := config{Mode: "full"}
+			cfg := config{Mode: "full", Connections: map[string]connection{"lab": {}}}
 			dst := target{name: "lab", gate: &writeGate{cfg: &cfg, audit: new(bytes.Buffer)}}
 			op := exampleChange()
 			op.onRefresh = func() {
 				switch change {
+				case "connection":
+					cfg.Connections["lab"] = connection{Protected: []int64{220}}
+				case "removed":
+					delete(cfg.Connections, "lab")
+				case "during audit":
+					dst.gate.audit = auditFunc(func(b []byte) (int, error) { cancel(); return len(b), nil })
 				case "digest":
 					op.plan.Digest = "changed"
 				case "policy":
@@ -275,6 +273,57 @@ func TestRecheckBeforeWrite(t *testing.T) {
 			}
 			if _, _, err := dst.write(ctx, nil, op, false); err == nil || op.writes != 0 {
 				t.Fatal("write allowed after change")
+			}
+		})
+	}
+}
+
+type auditFunc func([]byte) (int, error)
+
+func (f auditFunc) Write(b []byte) (int, error) { return f(b) }
+
+func TestAuditFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		failAt int
+		status string
+	}{
+		{"before submission", 1, ""},
+		{"after submission", 2, "running"},
+		{"uncertain outcome", 2, "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config{Mode: "full", Connections: map[string]connection{"lab": {}}}
+			events := 0
+			audit := auditFunc(func(b []byte) (int, error) {
+				events++
+				if events >= tc.failAt {
+					return 0, errors.New("private audit failure")
+				}
+				return len(b), nil
+			})
+			dst := target{name: "lab", gate: &writeGate{cfg: &cfg, audit: audit}}
+			op := exampleChange()
+			op.fail = tc.status == "unknown"
+			srv := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+			mcp.AddTool(srv, &mcp.Tool{Name: "probe"}, func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, writeResult, error) {
+				return dst.write(ctx, req, op, false)
+			})
+			client := testSession(t, srv, nil, nil)
+			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "probe", Arguments: struct{}{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.failAt == 1 {
+				if !result.IsError || op.writes != 0 {
+					t.Fatal("failed audit allowed write")
+				}
+				return
+			}
+			raw, err := json.Marshal(result.StructuredContent)
+			var got writeResult
+			if err != nil || json.Unmarshal(raw, &got) != nil || result.IsError != op.fail || op.writes != 1 || got.TaskID != "UPID:node:task" || got.Status != tc.status || !slices.Contains(got.Warnings, "cannot record audit event") || strings.Contains(string(raw), "secret") {
+				t.Fatalf("missing recovery details: %s", raw)
 			}
 		})
 	}

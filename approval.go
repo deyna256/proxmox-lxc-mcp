@@ -98,13 +98,15 @@ func (a *approvals) confirm(ctx context.Context, req *mcp.CallToolRequest, name 
 	return nil, nil
 }
 
-func snapshot(req *mcp.CallToolRequest, name string, p changePlan) [32]byte {
+func snapshot(req *mcp.CallToolRequest, name string, p changePlan) ([32]byte, error) {
 	var tool, args string
 	if req != nil {
 		tool = req.Params.Name
 		args = string(req.Params.Arguments)
 	}
-	// All plan fields are JSON primitives or slices of them.
-	data, _ := json.Marshal([]any{name, tool, args, p})
-	return sha256.Sum256(data)
+	data, err := json.Marshal([]any{name, tool, args, p})
+	if err != nil {
+		return [32]byte{}, errors.New("cannot fingerprint change plan")
+	}
+	return sha256.Sum256(data), nil
 }

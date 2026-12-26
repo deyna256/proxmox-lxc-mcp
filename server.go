@@ -22,7 +22,6 @@ func (a clusterArgs) connectionName() string { return a.Connection }
 type target struct {
 	name   string
 	client pve.Client
-	policy connection
 	gate   *writeGate
 }
 
@@ -48,14 +47,18 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 			closeServer()
 			return nil, nil, err
 		}
-		clients[name] = target{name, client, c, gate}
+		clients[name] = target{name: name, client: client, gate: gate}
 	}
 	if len(clients) == 0 {
 		return server, closeServer, nil
 	}
 	presets := slices.Sorted(maps.Keys(cfg.Presets))
 	registerRead(server, clients, "cluster_info", "List online nodes, capacity, active storage, bridges, pools and preset names for one Proxmox connection.", func(ctx context.Context, t target, args clusterArgs) (inventory, error) {
-		info, err := discover(ctx, t.client, t.policy, args.Node)
+		policy, err := t.gate.cfg.connection(t.name)
+		if err != nil {
+			return inventory{}, err
+		}
+		info, err := discover(ctx, t.client, policy, args.Node)
 		info.Connection = t.name
 		info.Presets = append([]string{}, presets...)
 		return info, err

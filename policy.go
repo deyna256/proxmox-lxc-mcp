@@ -36,9 +36,20 @@ type changePlan struct {
 	Steps                   []step
 }
 
-type actionRule struct{ disruptive, digest bool }
+type actionRule struct{ readOnly, disruptive, digest bool }
 
-var writes = map[string]actionRule{
+var actions = map[string]actionRule{
+	"cluster_info":           {readOnly: true},
+	"lxc_list":               {readOnly: true},
+	"lxc_get":                {readOnly: true},
+	"task_get":               {readOnly: true},
+	"lxc_disk.list":          {readOnly: true},
+	"lxc_network.list":       {readOnly: true},
+	"lxc_snapshot.list":      {readOnly: true},
+	"lxc_backup.list":        {readOnly: true},
+	"lxc_template.list":      {readOnly: true},
+	"lxc_template.available": {readOnly: true},
+
 	"lxc_create":            {},
 	"lxc_update":            {digest: true},
 	"lxc_delete":            {disruptive: true},
@@ -66,26 +77,37 @@ var writes = map[string]actionRule{
 	"lxc_template.convert":  {disruptive: true},
 }
 
-func knownAction(name string) bool {
-	switch name {
-	case "cluster_info", "lxc_list", "lxc_get", "task_get", "lxc_disk.list", "lxc_network.list", "lxc_snapshot.list", "lxc_backup.list", "lxc_template.list", "lxc_template.available":
-		return true
-	}
-	return knownWrite(name)
+func matchesAction(rule, action string) bool {
+	tool, _, _ := strings.Cut(action, ".")
+	return rule == tool || rule == action
 }
 
-func knownWrite(name string) bool {
-	for action := range writes {
-		if action == name || strings.HasPrefix(action, name+".") {
-			return true
+func validateActions(disabled, confirm []string) error {
+	for _, name := range disabled {
+		if len(matchingRules(name)) == 0 {
+			return errors.New("unknown disabled tool or action")
 		}
 	}
-	return false
+	for _, name := range confirm {
+		if !slices.ContainsFunc(matchingRules(name), func(r actionRule) bool { return !r.readOnly }) {
+			return errors.New("unknown confirmation action")
+		}
+	}
+	return nil
 }
 
-func matchesAction(rules []string, action string) bool {
-	tool, _, _ := strings.Cut(action, ".")
-	return slices.Contains(rules, tool) || slices.Contains(rules, action)
+func matchingRules(name string) []actionRule {
+	var rules []actionRule
+	for action, rule := range actions {
+		if matchesAction(name, action) {
+			rules = append(rules, rule)
+		}
+	}
+	return rules
+}
+
+func applies(rules []string, action string) bool {
+	return slices.ContainsFunc(rules, func(rule string) bool { return matchesAction(rule, action) })
 }
 
 func (l limits) check(a allocation) error {
@@ -110,7 +132,11 @@ func (l limits) check(a allocation) error {
 	return nil
 }
 
-func (cfg config) authorize(c connection, p changePlan) (bool, error) {
+func (cfg config) authorize(name string, p changePlan) (bool, error) {
+	c, err := cfg.connection(name)
+	if err != nil {
+		return false, err
+	}
 	if cfg.Mode != "safe" && cfg.Mode != "full" {
 		return false, errors.New("writes require safe or full mode")
 	}
@@ -144,15 +170,15 @@ func (cfg config) authorize(c connection, p changePlan) (bool, error) {
 		after.Cores < before.Cores || after.Memory < before.Memory || after.Swap < before.Swap
 	confirm := false
 	for _, s := range p.Steps {
-		rule, ok := writes[s.Action]
-		if !ok || s.Effect == "" || matchesAction(cfg.DisabledTools, s.Action) {
+		rule, ok := actions[s.Action]
+		if !ok || rule.readOnly || s.Effect == "" || applies(cfg.DisabledTools, s.Action) {
 			return false, errors.New("unknown, incomplete or disabled action")
 		}
 		if rule.digest && p.Digest == "" {
 			return false, errors.New("missing configuration digest")
 		}
 		disruptive = disruptive || rule.disruptive
-		confirm = confirm || matchesAction(cfg.ConfirmActions, s.Action)
+		confirm = confirm || applies(cfg.ConfirmActions, s.Action)
 	}
 	return confirm || cfg.Mode == "safe" && disruptive, nil
 }

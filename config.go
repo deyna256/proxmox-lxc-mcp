@@ -128,15 +128,8 @@ func (cfg config) validate() error {
 	if !slices.Contains([]string{"readonly", "safe", "full"}, cfg.Mode) || cfg.Transport != "stdio" {
 		return errors.New("expected readonly, safe or full mode over stdio")
 	}
-	for _, action := range cfg.DisabledTools {
-		if !knownAction(action) {
-			return errors.New("unknown disabled tool or action")
-		}
-	}
-	for _, action := range cfg.ConfirmActions {
-		if !knownWrite(action) {
-			return errors.New("unknown confirmation action")
-		}
+	if err := validateActions(cfg.DisabledTools, cfg.ConfirmActions); err != nil {
+		return err
 	}
 	for name, c := range cfg.Connections {
 		for _, id := range c.Protected {
@@ -230,4 +223,12 @@ func (e *endpoint) UnmarshalText(text []byte) error {
 	}
 	*e = endpoint{host: host, port: port}
 	return nil
+}
+
+func (cfg *config) connection(name string) (connection, error) {
+	c, ok := cfg.Connections[name]
+	if !ok {
+		return connection{}, errors.New("connection unavailable")
+	}
+	return c, nil
 }

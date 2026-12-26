@@ -96,3 +96,10 @@ Write JSON events for mutations, denials and outcomes to stderr or a
 configured file. Include time, caller, connection, target, action, decision
 and task reference when available. Distinguish previews from writes.
 Exclude tokens, headers, keys, raw payloads and private task logs.
+
+If the authorization event cannot be recorded, the adapter must not
+submit the operation. After recording it, the server checks cancellation
+and connection policy again. If the final audit event fails after submission,
+the response keeps the operation status and any task ID and adds a warning.
+An uncertain outcome also sets MCP `isError`. Inspect the task or resource
+before considering another submission.
