@@ -67,15 +67,21 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
 	registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
-	writable := cfg.Mode == "full" || cfg.Mode == "safe"
-	listAllowed := !applies(cfg.DisabledTools, "lxc_disk.list")
-	resizeAllowed := writable && !applies(cfg.DisabledTools, "lxc_disk.resize")
-	if listAllowed || resizeAllowed {
-		tool := &mcp.Tool{Name: "lxc_disk", Description: "List managed disks or grow one to an absolute size in GiB.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !resizeAllowed, DestructiveHint: new(resizeAllowed)}}
-		registerTool(server, clients, tool, diskTool)
+	writable := cfg.writable()
+	disk, err := groupDefinition[diskArgs](cfg, "lxc_disk", diskActions)
+	if err != nil {
+		closeServer()
+		return nil, nil, err
+	}
+	if disk != nil {
+		registerTool(server, clients, disk, diskTool)
 	}
 	if writable {
-		power, err := powerDefinition(cfg.DisabledTools)
+		effects := make(map[string]string, len(powerActions))
+		for action, change := range powerActions {
+			effects[action] = change.effect
+		}
+		power, err := groupDefinition[powerArgs](cfg, "lxc_power", effects)
 		if err != nil {
 			closeServer()
 			return nil, nil, err
@@ -132,25 +138,29 @@ func toolFailure[T any](out T) (*mcp.CallToolResult, T, error) {
 	return &mcp.CallToolResult{IsError: true, StructuredContent: out, Content: []mcp.Content{&mcp.TextContent{Text: string(body)}}}, out, nil
 }
 
-func powerDefinition(disabled []string) (*mcp.Tool, error) {
-	schema, err := jsonschema.For[powerArgs](nil)
+func (cfg config) writable() bool { return cfg.Mode == "full" || cfg.Mode == "safe" }
+
+func groupDefinition[T any](cfg config, tool string, descriptions map[string]string) (*mcp.Tool, error) {
+	schema, err := jsonschema.For[T](nil)
 	if err != nil {
 		return nil, err
 	}
 	action := schema.Properties["action"]
 	var effects []string
-	destructive := false
-	for _, name := range slices.Sorted(maps.Keys(powerActions)) {
-		key := "lxc_power." + name
-		if applies(disabled, key) {
+	readOnly, destructive := true, false
+	for _, name := range slices.Sorted(maps.Keys(descriptions)) {
+		key := tool + "." + name
+		rule, ok := actions[key]
+		if !ok || applies(cfg.DisabledTools, key) || !cfg.writable() && !rule.readOnly {
 			continue
 		}
 		action.Enum = append(action.Enum, name)
-		effects = append(effects, name+" ("+powerActions[name].effect+")")
-		destructive = destructive || actions[key].disruptive
+		effects = append(effects, name+" ("+descriptions[name]+")")
+		readOnly = readOnly && rule.readOnly
+		destructive = destructive || rule.disruptive
 	}
 	if len(effects) == 0 {
 		return nil, nil
 	}
-	return &mcp.Tool{Name: "lxc_power", Description: "Control one container. Choose " + strings.Join(effects, ", ") + ".", InputSchema: schema, Annotations: &mcp.ToolAnnotations{DestructiveHint: new(destructive)}}, nil
+	return &mcp.Tool{Name: tool, Description: "Choose an action for one container. " + strings.Join(effects, ", ") + ".", InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: new(destructive)}}, nil
 }

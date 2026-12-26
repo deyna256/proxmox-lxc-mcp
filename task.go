@@ -69,7 +69,7 @@ func getTask(ctx context.Context, t target, a taskArgs) (taskResult, error) {
 	}
 	if c.Pools != nil {
 		id, err := strconv.ParseInt(ref.id, 10, 64)
-		if err != nil || id <= 0 || !strings.HasPrefix(ref.kind, "vz") && ref.kind != "resize" {
+		if err != nil || id <= 0 || !strings.HasPrefix(ref.kind, "vz") && ref.kind != "resize" && ref.kind != "move_volume" {
 			return taskResult{}, errTaskUnavailable
 		}
 		lookup := getArgs{ID: &id}

@@ -73,18 +73,8 @@ func (op *lifecycle) Plan(ctx context.Context) (changePlan, error) {
 	if !c.unmanaged {
 		return changePlan{}, errors.New("cannot confirm that the container is outside HA management")
 	}
-	if op.action == "lxc_delete" {
-		if state.current.Protection.Bool() || state.next.Protection.Bool() {
-			return changePlan{}, errors.New("deletion protection enabled")
-		}
-		for _, config := range []guestConfig{state.current, state.next} {
-			for _, store := range config.unusedStores {
-				if store == "" {
-					return changePlan{}, errors.New("cannot establish unused disk storage")
-				}
-				p.Storages = append(p.Storages, store)
-			}
-		}
+	if op.action == "lxc_delete" && state.protected() {
+		return changePlan{}, errors.New("deletion protection enabled")
 	}
 	if c.Status != op.before {
 		return changePlan{}, fmt.Errorf("action requires a %s container", op.before)

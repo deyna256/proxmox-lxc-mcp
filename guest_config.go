@@ -17,7 +17,7 @@ import (
 // Raw config retains indexed fields such as mp0 and net1 which the generated
 // response struct does not capture. Never return the raw values to the client.
 type guestConfig struct {
-	unusedStores                               []string
+	Unused                                     []volume
 	volumeSpecs                                map[string]string
 	Digest, Hostname, Lock, Description, Tags  string
 	Protection, Template, Unprivileged, Onboot pve.PVEBool
@@ -27,10 +27,11 @@ type guestConfig struct {
 }
 
 type volume struct {
+	ID    string `json:"volume_id,omitempty"`
 	Key   string `json:"disk"`
 	Store string `json:"storage"`
-	Mount string `json:"mount_path"`
-	Bytes int64  `json:"size_bytes"`
+	Mount string `json:"mount_path,omitempty"`
+	Bytes int64  `json:"size_bytes,omitempty"`
 }
 
 var indexedSetting = regexp.MustCompile(`^(mp|net|dev|unused)[0-9]+$`)
@@ -48,11 +49,10 @@ func property(spec, key string) string {
 func (v volume) gib() int { return int((v.Bytes + (1 << 30) - 1) >> 30) }
 
 func parseVolume(key, spec string) (volume, error) {
-	first, _, _ := strings.Cut(spec, ",")
-	store, name, ok := strings.Cut(strings.TrimPrefix(first, "volume="), ":")
+	store, _, err := volumeIdentity(spec)
 	size := property(spec, "size")
 	invalid := errors.New("expected a managed volume with a known size")
-	if !ok || store == "" || name == "" || strings.ContainsAny(store, "/=") || len(size) < 2 {
+	if err != nil || len(size) < 2 {
 		return volume{}, invalid
 	}
 	unit := strings.IndexByte("KMGT", size[len(size)-1])
@@ -103,11 +103,12 @@ func (t target) readConfig(ctx context.Context, node string, id int64, current b
 				cfg.Bridges = append(cfg.Bridges, bridge)
 			}
 		case strings.HasPrefix(key, "unused"):
-			store, volume, ok := strings.Cut(strings.TrimPrefix(spec, "volume="), ":")
-			if !ok || !validName(store) || volume == "" || strings.ContainsAny(store, "/=,") {
-				store = ""
+			store, id, err := volumeIdentity(spec)
+			if err != nil {
+				return guestConfig{}, err
 			}
-			cfg.unusedStores = append(cfg.unusedStores, store)
+			cfg.Unused = append(cfg.Unused, volume{Key: key, ID: id, Store: store})
+			cfg.volumeSpecs[key] = spec
 		case strings.HasPrefix(key, "dev"):
 			return guestConfig{}, errors.New("device mounts are unsupported")
 		default:
@@ -121,7 +122,7 @@ func (t target) readConfig(ctx context.Context, node string, id int64, current b
 	}
 	slices.SortFunc(cfg.Volumes, func(a, b volume) int { return strings.Compare(b.Key, a.Key) })
 	slices.Sort(cfg.Bridges)
-	slices.Sort(cfg.unusedStores)
+	slices.SortFunc(cfg.Unused, func(a, b volume) int { return strings.Compare(a.Key, b.Key) })
 	if len(cfg.Volumes) == 0 || cfg.Volumes[0].Key != "rootfs" {
 		return guestConfig{}, errors.New("root volume unavailable")
 	}
@@ -137,4 +138,16 @@ func (cfg guestConfig) allocation(nodeCores int) allocation {
 		a.Disks = append(a.Disks, v.gib())
 	}
 	return a
+}
+
+var storageName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9._-]*$`)
+
+func volumeIdentity(spec string) (string, string, error) {
+	first, _, _ := strings.Cut(spec, ",")
+	id := strings.TrimPrefix(first, "volume=")
+	store, name, ok := strings.Cut(id, ":")
+	if !ok || !storageName.MatchString(store) || name == "" || strings.HasPrefix(name, "/") || strings.ContainsAny(name, "\r\n") {
+		return "", "", errors.New("expected a managed volume ID")
+	}
+	return store, id, nil
 }
