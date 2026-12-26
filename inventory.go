@@ -37,6 +37,7 @@ type nodeInfo struct {
 }
 
 type storageInfo struct {
+	Shared    bool     `json:"shared"`
 	Name      string   `json:"name"`
 	Type      string   `json:"type"`
 	Content   []string `json:"content"`
@@ -134,9 +135,9 @@ func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowe
 	}
 	for _, row := range *stores {
 		var s struct {
-			Storage, Type, Content string
-			Active, Enabled        pve.PVEBool
-			Avail                  int64
+			Storage, Type, Content  string
+			Active, Enabled, Shared pve.PVEBool
+			Avail                   int64
 		}
 		if json.Unmarshal(row, &s) != nil || s.Storage == "" {
 			return errors.New("invalid storage response")
@@ -147,7 +148,7 @@ func (n *nodeInfo) inspectStorage(ctx context.Context, api nodes.Service, allowe
 		content := strings.Split(s.Content, ",")
 		n.Capabilities.RootFS = n.Capabilities.RootFS || slices.Contains(content, "rootdir")
 		n.Capabilities.Templates = n.Capabilities.Templates || slices.Contains(content, "vztmpl")
-		n.Storages = append(n.Storages, storageInfo{Name: s.Storage, Type: s.Type, Content: content, Available: s.Avail})
+		n.Storages = append(n.Storages, storageInfo{Name: s.Storage, Shared: s.Shared.Bool(), Type: s.Type, Content: content, Available: s.Avail})
 	}
 	return nil
 }

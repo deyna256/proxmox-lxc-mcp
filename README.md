@@ -134,6 +134,13 @@ Preview `lxc_backup` with
 Review excluded volumes and remove `dry_run` to proceed. Use the exact
 returned `backup` ID to [restore to a new stopped container](docs/tools.md#lxc_backup).
 
+## Move a container within its cluster
+
+Preview `lxc_migrate` with
+`{"id":220,"target_node":"pve2","dry_run":true}`.
+Running guests require `restart: true` and experience downtime.
+See [storage mapping and verification](docs/tools.md#migration).
+
 ## Shut down and remove a container
 
 Preview a graceful shutdown with `lxc_power` and

@@ -121,6 +121,7 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 		if power != nil {
 			registerTool(server, clients, power, powerTool)
 		}
+		registerTool(server, clients, &mcp.Tool{Name: "lxc_migrate", Description: "Move a guest to another node in this cluster. Running guests require restart=true and incur downtime.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, migrateTool)
 		registerTool(server, clients, &mcp.Tool{Name: "lxc_delete", Description: "Permanently remove a stopped container and its managed disks. Preserve separate backups.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, deleteTool)
 		registerTool(server, clients, &mcp.Tool{Name: "lxc_update", Description: "Change only supplied container settings. Report pending changes without restarting.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, updateTool)
 		tool := &mcp.Tool{Name: "lxc_create", Description: "Create a container from an OS image or clone a template. Use dry_run to preview placement and downloads.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false)}}

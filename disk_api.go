@@ -51,16 +51,16 @@ func (op *diskChange) observe(ctx context.Context, out *writeResult) error {
 
 // PVE unused entries only contain a volume ID. Obtain sizes once per store.
 func (t target) sizeUnused(ctx context.Context, node string, id int64, unused []volume) error {
-	cache := map[string]map[string]int64{}
+	cache := map[string]map[string]storedVolume{}
 	for i, v := range unused {
 		if cache[v.Store] == nil {
-			sizes, err := t.volumeSizes(ctx, node, id, v.Store)
+			sizes, err := t.storageVolumes(ctx, node, id, v.Store)
 			if err != nil {
 				return err
 			}
 			cache[v.Store] = sizes
 		}
-		size := cache[v.Store][v.ID]
+		size := cache[v.Store][v.ID].bytes
 		if size <= 0 || size > 1<<62 {
 			return errors.New("cannot establish unused volume size")
 		}
@@ -69,7 +69,12 @@ func (t target) sizeUnused(ctx context.Context, node string, id int64, unused []
 	return nil
 }
 
-func (t target) volumeSizes(ctx context.Context, node string, id int64, store string) (map[string]int64, error) {
+type storedVolume struct {
+	bytes  int64
+	linked bool
+}
+
+func (t target) storageVolumes(ctx context.Context, node string, id int64, store string) (map[string]storedVolume, error) {
 	if !t.gate.cfg.Connections[t.name].Storages.allows(store) {
 		return nil, errors.New("storage outside allowed scope")
 	}
@@ -78,12 +83,12 @@ func (t target) volumeSizes(ctx context.Context, node string, id int64, store st
 	if err != nil || rows == nil || *rows == nil {
 		return nil, invalid
 	}
-	sizes := map[string]int64{}
+	sizes := map[string]storedVolume{}
 	for _, row := range *rows {
 		var item struct {
-			Volid string
-			Size  int64
-			VMID  json.Number
+			Volid, Parent string
+			Size          int64
+			VMID          json.Number
 		}
 		if json.Unmarshal(row, &item) != nil || item.Volid == "" {
 			return nil, invalid
@@ -95,14 +100,14 @@ func (t target) volumeSizes(ctx context.Context, node string, id int64, store st
 		if item.VMID.String() != strconv.FormatInt(id, 10) {
 			item.Size = 0
 		}
-		sizes[item.Volid] = item.Size
+		sizes[item.Volid] = storedVolume{bytes: item.Size, linked: item.Parent != ""}
 	}
 	return sizes, nil
 }
 
 func (op *diskChange) verifySource(ctx context.Context, p changePlan) error {
-	sizes, err := op.volumeSizes(ctx, p.Node, p.VMID, op.source.Store)
-	if err != nil || sizes[op.source.ID] != op.source.Bytes {
+	sizes, err := op.storageVolumes(ctx, p.Node, p.VMID, op.source.Store)
+	if err != nil || sizes[op.source.ID].bytes != op.source.Bytes {
 		return errors.New("cannot verify original volume and size in storage")
 	}
 	return nil

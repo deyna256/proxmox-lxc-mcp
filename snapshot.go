@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -181,7 +180,11 @@ func (op *snapshotChange) Plan(ctx context.Context) (changePlan, error) {
 		if found.Timestamp <= 0 {
 			return changePlan{}, errors.New("unknown snapshot timestamp")
 		}
-		saved, err := op.snapshotConfig(ctx, p, found)
+		node := nodeInfo{Name: p.Node}
+		if err := node.inspectStorage(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name].Storages); err != nil {
+			return changePlan{}, err
+		}
+		saved, err := op.snapshotConfig(ctx, p, found, node)
 		if err != nil {
 			return changePlan{}, err
 		}
@@ -210,7 +213,7 @@ func (op *snapshotChange) Plan(ctx context.Context) (changePlan, error) {
 	return p, nil
 }
 
-func (op *snapshotChange) snapshotConfig(ctx context.Context, p changePlan, item snapshotInfo) (guestConfig, error) {
+func (op target) snapshotConfig(ctx context.Context, p changePlan, item snapshotInfo, node nodeInfo) (guestConfig, error) {
 	path := fmt.Sprintf("/nodes/%s/lxc/%d/snapshot/%s/config", url.PathEscape(p.Node), p.VMID, item.Name)
 	raw, err := op.client.GetBytesCtx(ctx, path, nil)
 	invalid := errors.New("cannot verify snapshot configuration and storage")
@@ -224,10 +227,6 @@ func (op *snapshotChange) snapshotConfig(ctx context.Context, p changePlan, item
 	}
 	cfg, err = cfg.withVolumes(fields)
 	if err != nil {
-		return guestConfig{}, err
-	}
-	node := nodeInfo{Name: p.Node}
-	if err := node.inspectStorage(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name].Storages); err != nil {
 		return guestConfig{}, err
 	}
 	for _, v := range cfg.Volumes {
@@ -343,10 +342,5 @@ func (op *snapshotChange) restored(actual guestConfig) bool {
 			return false
 		}
 	}
-	return !actual.Template.Bool() && actual.Hostname == saved.Hostname &&
-		actual.Cores == saved.Cores && actual.Memory == saved.Memory && actual.Swap == saved.Swap &&
-		actual.Unprivileged == saved.Unprivileged && actual.Onboot == saved.Onboot &&
-		actual.Protection == saved.Protection && actual.Tags == saved.Tags &&
-		slices.Equal(actual.attached(), saved.attached()) &&
-		maps.EqualFunc(actual.networks, saved.networks, maps.Equal[netFields, netFields])
+	return actual.sameSettings(saved) && slices.Equal(actual.attached(), saved.attached())
 }
