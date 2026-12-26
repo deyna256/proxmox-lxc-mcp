@@ -62,9 +62,22 @@ notes, commit bodies and trailers. Keep local experiments in ignored
 ## Validation and review
 
 For documentation, run `git diff --cached --check`, follow changed links,
-parse examples and check them against the contracts. There is no Go module
-yet. Once it lands, check formatting with `gofmt -l .`, run `go vet ./...`
-and `go test ./...`, and use `go test -race ./...` for concurrent code.
+parse examples and check them against the contracts.
+
+Use Go 1.27 or later and [just](https://github.com/casey/just).
+Run `just ci` for the same checks as GitHub Actions. No cluster is required.
+
+| Command | Purpose |
+| --- | --- |
+| `just build` | Build the executable in `bin/` |
+| `just format` | Format Go code. Add `--check` to check only. |
+| `just deps` | Tidy and verify modules. Add `--check` to check only. |
+| `just lint` | Run Go vet |
+| `just test-unit` | Run fast tests |
+| `just test-integration` | Build the binary and test it over stdio |
+| `just test` | Run all tests |
+
+Use `go test -race ./...` for concurrent code.
 
 Use the [pull request template](.github/pull_request_template.md). Describe
 the outcome, link the issue with `Closes #42` when appropriate and report

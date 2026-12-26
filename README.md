@@ -2,9 +2,23 @@
 
 A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox VE.
 
-**Status** — Design stage. No executable is available yet.
+**Status** — The development build starts an MCP server over stdio. It
+supports initialization and tool discovery. The tool list is empty until
+the Proxmox integration lands. No credentials are needed.
 
-The first prototype will use the Proxmox VE API to create, clone, inspect, and resize containers. It will distinguish pending changes from applied changes and let clients check the outcome of a long-running operation after a timeout.
+## Run locally
+
+With Go 1.27 or later, build the executable and check its version.
+
+```sh
+go build -o bin/proxmox-lxc-mcp .
+./bin/proxmox-lxc-mcp version
+```
+
+Set your MCP client's command to the absolute path of the executable.
+The default command and `serve` both read MCP requests from stdin, reserve
+stdout for protocol messages and exit when stdin closes. Run `help` for
+offline usage instructions.
 
 ## Project guide
 
