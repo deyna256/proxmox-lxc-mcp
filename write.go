@@ -12,11 +12,12 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Plan must only read. ApplyStep must submit only the indexed step and pass
+// Plan must only read and return client-safe errors. ApplyStep must submit only the indexed step and pass
 // its digest to Proxmox for conditional operations. Never retry a lost write.
 type mutation interface {
 	Plan(context.Context) (changePlan, error)
 	ApplyStep(context.Context, changePlan, int) (taskID string, err error)
+	VerifyStep(context.Context, changePlan, int, *writeResult) error
 }
 
 type writeGate struct {
@@ -32,17 +33,18 @@ type writeOptions struct {
 }
 
 type writeResult struct {
-	Connection     string   `json:"connection"`
-	Node           string   `json:"node"`
-	ID             int64    `json:"id"`
-	RemainingSteps []string `json:"remaining_steps,omitempty"`
-	Code           string   `json:"code,omitempty"`
-	Message        string   `json:"message,omitempty"`
-	Warnings       []string `json:"warnings,omitempty"`
-	Status         string   `json:"status"`
-	Steps          []step   `json:"steps,omitempty"`
-	Approval       bool     `json:"approval_required,omitempty"`
-	TaskID         string   `json:"task_id,omitempty"`
+	Observed       *containerDetails `json:"observed,omitempty"`
+	Connection     string            `json:"connection"`
+	Node           string            `json:"node"`
+	ID             int64             `json:"id"`
+	RemainingSteps []string          `json:"remaining_steps,omitempty"`
+	Code           string            `json:"code,omitempty"`
+	Message        string            `json:"message,omitempty"`
+	Warnings       []string          `json:"warnings,omitempty"`
+	Status         string            `json:"status"`
+	Steps          []step            `json:"steps,omitempty"`
+	Approval       bool              `json:"approval_required,omitempty"`
+	TaskID         string            `json:"task_id,omitempty"`
 }
 
 func auditOutput(destination string) (io.Writer, func(), error) {
@@ -82,7 +84,7 @@ type checkedPlan struct {
 func (t target) prepare(ctx context.Context, req *mcp.CallToolRequest, op mutation) (checkedPlan, error) {
 	plan, err := op.Plan(ctx)
 	if err != nil {
-		return checkedPlan{}, errors.New("cannot establish change plan")
+		return checkedPlan{}, err
 	}
 	checked := checkedPlan{plan: plan}
 	checked.required, err = t.gate.cfg.authorize(t.name, plan)
@@ -158,7 +160,7 @@ func (t target) beforeStep(ctx context.Context, checked checkedPlan) error {
 
 func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wait bool) (*mcp.CallToolResult, writeResult, error) {
 	plan := checked.plan
-	out := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID}
+	out := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Steps: plan.Steps}
 	for _, s := range plan.Steps {
 		out.RemainingSteps = append(out.RemainingSteps, s.Action)
 	}
@@ -201,6 +203,11 @@ func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wa
 		case "running":
 			return nil, out, nil
 		case "completed":
+			if err := op.VerifyStep(ctx, plan, i, &out); err != nil {
+				out.Status, out.Code, out.Message = "partial", "verification_failed", "Could not verify the completed step. Inspect the resource before continuing."
+				record()
+				return toolFailure(out)
+			}
 			continue
 		default:
 			if i > 0 {

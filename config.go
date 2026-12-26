@@ -15,6 +15,7 @@ import (
 )
 
 type config struct {
+	Defaults       preset
 	DisabledTools  []string `yaml:"disabled_tools"`
 	ConfirmActions []string `yaml:"confirm_actions"`
 	Audit          struct{ Destination string }
@@ -26,6 +27,8 @@ type config struct {
 }
 
 type connection struct {
+	Defaults        preset
+	AutoDownload    *bool   `yaml:"auto_download"`
 	Protected       []int64 `yaml:"protected_vmids"`
 	AllowPrivileged bool    `yaml:"allow_privileged"`
 	Limits          limits
@@ -40,11 +43,19 @@ type connection struct {
 }
 
 type preset struct {
-	OS       string
-	Template string
-	Cores    int
-	Memory   int
-	Disk     int
+	Node            string
+	Storage         string
+	TemplateStorage string `yaml:"template_storage"`
+	Pool            string
+	Swap            *int
+	Start           *bool
+	Onboot          *bool
+	Unprivileged    *bool
+	OS              string
+	Template        string
+	Cores           int
+	Memory          int
+	Disk            int
 }
 
 var tokenPattern = regexp.MustCompile(`^[^@!=\s]+@[^@!=\s]+![^@!=\s]+=[^\s]+$`)
@@ -131,7 +142,13 @@ func (cfg config) validate() error {
 	if err := validateActions(cfg.DisabledTools, cfg.ConfirmActions); err != nil {
 		return err
 	}
+	if !cfg.Defaults.valid() {
+		return errors.New("invalid server defaults")
+	}
 	for name, c := range cfg.Connections {
+		if !c.Defaults.valid() {
+			return errors.New("invalid connection defaults")
+		}
 		for _, id := range c.Protected {
 			if id <= 0 {
 				return errors.New("invalid protected VMID")
@@ -150,11 +167,15 @@ func (cfg config) validate() error {
 		if !validName(name) || (p.OS == "") == (p.Template == "") || !validName(p.OS+p.Template) {
 			return errors.New("each preset requires a name and one OS or template")
 		}
-		if p.Cores < 0 || p.Memory < 0 || p.Disk < 0 {
-			return errors.New("preset resources cannot be negative")
+		if !p.valid() {
+			return errors.New("invalid preset resources")
 		}
 	}
 	return nil
+}
+
+func (p preset) valid() bool {
+	return (p.OS == "" || p.Template == "") && p.Cores >= 0 && p.Memory >= 0 && p.Disk >= 0 && (p.Swap == nil || *p.Swap >= 0)
 }
 
 func validName(s string) bool { return s != "" && s == strings.TrimSpace(s) }
@@ -182,9 +203,11 @@ func validValues(n *yaml.Node, key string) bool {
 		}
 	case yaml.ScalarNode:
 		switch key {
-		case "allow_privileged":
+		case "allow_privileged", "auto_download", "start", "onboot", "unprivileged":
 			return n.ShortTag() == "!!bool"
-		case "max_cores", "max_disk", "max_memory":
+		case "swap":
+			return n.ShortTag() == "!!int"
+		case "cores", "memory", "disk", "max_cores", "max_disk", "max_memory":
 			var limit int
 			return n.ShortTag() == "!!int" && n.Decode(&limit) == nil && limit > 0
 		default:
