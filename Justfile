@@ -45,3 +45,6 @@ test:
     go test -count=1 ./...
 
 ci: (format "--check") (deps "--check") lint test
+
+test-live:
+    go test -tags live -count=1 -timeout 11m -run '^TestLive$' -v .
