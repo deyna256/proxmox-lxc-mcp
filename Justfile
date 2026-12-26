@@ -48,3 +48,18 @@ ci: (format "--check") (deps "--check") lint test
 
 test-live:
     go test -tags live -count=1 -timeout 11m -run '^TestLive$' -v .
+
+# Render a public API viewer file without executing it.
+schema $file:
+    go run ./internal/schema < "$file"
+
+# Show only changed fields. A diff or an upstream failure exits nonzero.
+schema-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    curl -fsS --max-time 60 --max-filesize 16777216 --retry 2 \
+      https://pve.proxmox.com/pve-docs/api-viewer/apidoc.js -o "$tmp/apidoc.js"
+    just schema "$tmp/apidoc.js" > "$tmp/current"
+    diff -U0 --label baseline --label upstream internal/schema/baseline.txt "$tmp/current"
