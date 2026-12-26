@@ -2,10 +2,9 @@
 
 A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox VE.
 
-**Status** — The development build exposes one read-only tool,
-`cluster_info`, over stdio. It reports online nodes, CPU and memory,
-Proxmox versions, active storage and bridges, pools and preset names.
-Container management is planned.
+**Status** — The development build exposes three read-only tools over stdio.
+Use `cluster_info` to discover resources, `lxc_list` to find containers and
+`lxc_get` to inspect runtime state and pending changes. Writes are planned.
 
 ## Run locally
 
@@ -61,6 +60,14 @@ Call `cluster_info` with `{}` for a single connection, or pass
 connection name is required when several are configured. Capacity values
 use bytes. Storage capabilities reflect the visible content types
 `rootdir` and `vztmpl`. They do not guarantee permission to create guests.
+
+## Inspect containers
+
+For a single connection, call `lxc_list` with
+`{"name":"dev-*","status":"running","limit":10}`. Use a returned ID
+with `lxc_get`, for example `{"id":220}`. An exact name also works.
+If several containers share that name, select a visible ID or specify
+the node. See the [read examples](docs/tools.md#reading-containers).
 
 ## Project guide
 

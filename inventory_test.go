@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -44,10 +45,6 @@ func checkInventory(t *testing.T) {
 		Nodes: []string{"pve"}, Storages: []string{"ssd", "down"}, Bridges: []string{"vmbr0", "eth0"}, Pools: []string{"lab"}}
 	cfg := config{Connections: map[string]connection{"lab": c, "other": c}, Presets: map[string]preset{"dev": {OS: "debian-13"}}}
 	client := connect(t, cfg)
-	tools, err := client.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 1 || tools.Tools[0].Name != "cluster_info" || tools.Tools[0].Annotations == nil || !tools.Tools[0].Annotations.ReadOnlyHint || tools.Tools[0].OutputSchema == nil {
-		t.Fatalf("tool discovery: %+v, %v", tools, err)
-	}
 	for _, args := range []map[string]any{{}, {"connection": "missing"}, {"connection": "lab", "node": "hidden"}} {
 		result := callInfo(t, client, args)
 		if !result.IsError {
@@ -73,7 +70,12 @@ func checkInventory(t *testing.T) {
 	}
 }
 
-func connect(t *testing.T, cfg config) *mcp.ClientSession {
+type testClient struct {
+	*mcp.ClientSession
+	outputs map[string]*jsonschema.Resolved
+}
+
+func connect(t *testing.T, cfg config) *testClient {
 	t.Helper()
 	srv, closeServer, err := newServer(cfg)
 	if err != nil {
@@ -89,10 +91,37 @@ func connect(t *testing.T, cfg config) *mcp.ClientSession {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { session.Close() })
-	return session
+	tools, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := make(map[string]*jsonschema.Resolved)
+	want := map[string]bool{"cluster_info": true, "lxc_list": true, "lxc_get": true}
+	for _, tool := range tools.Tools {
+		if !want[tool.Name] || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || tool.OutputSchema == nil {
+			t.Fatalf("unexpected tool: %+v", tool)
+		}
+		raw, err := json.Marshal(tool.OutputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var schema jsonschema.Schema
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+		outputs[tool.Name], err = schema.Resolve(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		delete(want, tool.Name)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing tools: %v", want)
+	}
+	return &testClient{session, outputs}
 }
 
-func callInfo(t *testing.T, client *mcp.ClientSession, args map[string]any) *mcp.CallToolResult {
+func callInfo(t *testing.T, client *testClient, args map[string]any) *mcp.CallToolResult {
 	t.Helper()
 	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "cluster_info", Arguments: args})
 	if err != nil {
