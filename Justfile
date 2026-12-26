@@ -47,7 +47,12 @@ test:
 ci: (format "--check") (deps "--check") lint test
 
 test-live:
-    go test -tags live -count=1 -timeout 11m -run '^TestLive$' -v .
+    #!/usr/bin/env bash
+    case "${PROXMOX_CA_FILE:-}" in
+      ""|/*) ;;
+      *) export PROXMOX_CA_FILE="$PWD/$PROXMOX_CA_FILE" ;;
+    esac
+    go test -tags live -count=1 -timeout 11m -run '^TestLive$' -v ./internal/server
 
 # Render a public API viewer file without executing it.
 schema $file:
@@ -66,7 +71,7 @@ schema-check:
 
 # Requires MCP Inspector on PATH. Uses local fixtures only.
 test-release:
-    go test -tags release -count=1 -timeout 4m -run '^TestRelease$' -v .
+    go test -tags release -count=1 -timeout 4m -run '^TestRelease$' -v ./internal/server
 
 # Check the release archives and build the image from the Linux amd64 archive.
 check-package version image:

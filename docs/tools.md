@@ -1,7 +1,7 @@
 # MCP tool reference
 
-Planned contract for the first release. See the [specification](../SPEC.md)
-for units, defaults and approval rules.
+See the [specification](../SPEC.md) for units, defaults and approval rules
+and the [compatibility guide](compatibility.md#stable-surface) for error codes.
 
 ## Shared inputs
 

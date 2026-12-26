@@ -30,14 +30,12 @@ These milestones describe intended scope. See the [verification report](docs/ver
 
 ## v0.2.0
 
-Investigate Proxmox VE 8.x compatibility and MCP Registry distribution.
-Compare with ry-ops on equivalent tasks using the same model, permissions
-and initial cluster state. Publish scenarios, success rate, false success
-reports, tool calls, tokens, elapsed time and human interventions. Use the
-results to reduce unnecessary context and calls.
+Defer [MCP Registry publication](docs/registry.md) until a new image
+can prove ownership. Use the
+[agent comparison](docs/comparison.md) to guide changes to tool context
+and request counts while preserving task verification.
 
 ## v1.0.0
 
-Stabilize tool schemas, configuration and error codes after field testing.
-Publish a compatibility matrix, migration guide and semantic versioning
-policy for public contracts.
+Keep the [public contracts](docs/compatibility.md) compatible with v0.1.0.
+Repeat client and migration checks on the release candidate.

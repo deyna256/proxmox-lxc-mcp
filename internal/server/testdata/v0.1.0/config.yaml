@@ -1,0 +1,30 @@
+transport: stdio
+mode: full
+connections:
+  lab:
+    url: https://pve.invalid:8006
+    token: "${PVE_LAB_TOKEN}"
+    nodes: [pve1]
+    storages: [local, local-lvm]
+    bridges: [vmbr1]
+    pools: [lab]
+    protected_vmids: [100, 101]
+    allow_privileged: false
+    auto_download: true
+    limits:
+      max_cores: 8
+      max_memory: 16384
+      max_disk: 128
+    defaults:
+      pool: lab
+      storage: local-lvm
+      template_storage: local
+presets:
+  dev:
+    os: debian-13
+    cores: 2
+    memory: 4096
+    disk: 24
+confirm_actions: [lxc_create]
+audit:
+  destination: stderr
