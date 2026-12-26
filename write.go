@@ -8,14 +8,15 @@ import (
 	"os"
 	"time"
 
+	pve "github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/client"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Plan must only read. Apply must submit exactly the checked plan and pass
+// Plan must only read. ApplyStep must submit only the indexed step and pass
 // its digest to Proxmox for conditional operations. Never retry a lost write.
 type mutation interface {
 	Plan(context.Context) (changePlan, error)
-	Apply(context.Context, changePlan) (taskID string, err error)
+	ApplyStep(context.Context, changePlan, int) (taskID string, err error)
 }
 
 type writeGate struct {
@@ -24,12 +25,24 @@ type writeGate struct {
 	approvals approvals
 }
 
+type writeOptions struct {
+	DryRun  bool  `json:"dry_run,omitempty"`
+	Wait    *bool `json:"wait,omitempty"`
+	Timeout *int  `json:"timeout,omitempty"`
+}
+
 type writeResult struct {
-	Warnings []string `json:"warnings,omitempty"`
-	Status   string   `json:"status"`
-	Steps    []step   `json:"steps,omitempty"`
-	Approval bool     `json:"approval_required,omitempty"`
-	TaskID   string   `json:"task_id,omitempty"`
+	Connection     string   `json:"connection"`
+	Node           string   `json:"node"`
+	ID             int64    `json:"id"`
+	RemainingSteps []string `json:"remaining_steps,omitempty"`
+	Code           string   `json:"code,omitempty"`
+	Message        string   `json:"message,omitempty"`
+	Warnings       []string `json:"warnings,omitempty"`
+	Status         string   `json:"status"`
+	Steps          []step   `json:"steps,omitempty"`
+	Approval       bool     `json:"approval_required,omitempty"`
+	TaskID         string   `json:"task_id,omitempty"`
 }
 
 func auditOutput(destination string) (io.Writer, func(), error) {
@@ -80,7 +93,16 @@ func (t target) prepare(ctx context.Context, req *mcp.CallToolRequest, op mutati
 	return checked, err
 }
 
-func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation, preview bool) (*mcp.CallToolResult, writeResult, error) {
+func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation, opts writeOptions) (*mcp.CallToolResult, writeResult, error) {
+	timeout := defaultTimeout
+	if opts.Timeout != nil {
+		if *opts.Timeout < 1 || *opts.Timeout > 3600 {
+			return nil, writeResult{}, errors.New("timeout must be between 1 and 3600 seconds")
+		}
+		timeout = time.Duration(*opts.Timeout) * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	g := t.gate
 	deny := func(plan changePlan, err error) (*mcp.CallToolResult, writeResult, error) {
 		return nil, writeResult{}, errors.Join(err, g.record(t.name, plan, "denied", ""))
@@ -97,8 +119,8 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 	if err != nil {
 		return deny(plan, err)
 	}
-	if preview {
-		result := writeResult{Status: "preview", Steps: plan.Steps, Approval: checked.required}
+	if opts.DryRun {
+		result := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID, Status: "preview", Steps: plan.Steps, Approval: checked.required}
 		return nil, result, g.record(t.name, plan, "preview", "")
 	}
 	if checked.required {
@@ -119,42 +141,73 @@ func (t target) write(ctx context.Context, req *mcp.CallToolRequest, op mutation
 	if fresh.fingerprint != checked.fingerprint || fresh.required != checked.required {
 		return deny(plan, errors.New("plan or authorization changed, request a new preview"))
 	}
-	if err := g.record(t.name, fresh.plan, "authorized", ""); err != nil {
-		return nil, writeResult{}, err
-	}
-	// Audit I/O may block. Recheck the live policy and cancellation at submission.
-	required, err := g.cfg.authorize(t.name, fresh.plan)
-	if err != nil || required != fresh.required {
-		return deny(fresh.plan, errors.New("authorization changed"))
-	}
-	if err := ctx.Err(); err != nil {
-		return deny(fresh.plan, err)
-	}
-	return t.submit(ctx, op, fresh.plan)
+	return t.submit(ctx, op, fresh, opts.Wait == nil || *opts.Wait)
 }
 
-func (t target) submit(ctx context.Context, op mutation, plan changePlan) (*mcp.CallToolResult, writeResult, error) {
-	task, err := op.Apply(ctx, plan)
-	result := writeResult{TaskID: task, Status: "completed"}
-	if task != "" {
-		result.Status = "running"
+// Recheck policy after potentially blocking audit I/O and before each step.
+func (t target) beforeStep(ctx context.Context, checked checkedPlan) error {
+	if err := t.gate.record(t.name, checked.plan, "authorized", ""); err != nil {
+		return err
 	}
-	if err != nil {
-		result.Status = "unknown"
-		result.Warnings = []string{"Write outcome unknown. Inspect state before retrying."}
+	required, err := t.gate.cfg.authorize(t.name, checked.plan)
+	if err != nil || required != checked.required {
+		return errors.New("authorization changed")
 	}
-	// Once submitted, a logging failure must never obscure the task reference.
-	if auditErr := t.gate.record(t.name, plan, result.Status, task); auditErr != nil {
-		result.Warnings = append(result.Warnings, auditErr.Error())
+	return ctx.Err()
+}
+
+func (t target) submit(ctx context.Context, op mutation, checked checkedPlan, wait bool) (*mcp.CallToolResult, writeResult, error) {
+	plan := checked.plan
+	out := writeResult{Connection: t.name, Node: plan.Node, ID: plan.VMID}
+	for _, s := range plan.Steps {
+		out.RemainingSteps = append(out.RemainingSteps, s.Action)
 	}
-	if err == nil {
-		return nil, result, nil
+	for i := range plan.Steps {
+		if err := t.beforeStep(ctx, checked); err != nil {
+			auditErr := t.gate.record(t.name, plan, "denied", "")
+			if i == 0 {
+				return nil, writeResult{}, errors.Join(err, auditErr)
+			}
+			out.Status, out.Code, out.Message = "partial", "step_not_started", "Check policy and current state before requesting remaining steps."
+			return toolFailure(out)
+		}
+		out.RemainingSteps = out.RemainingSteps[1:]
+		task, err := op.ApplyStep(pve.WithRetries(ctx, 0), plan, i)
+		out.TaskID = task
+		out.Status = "completed"
+		if err != nil {
+			out.Status, out.Code, out.Message = "unknown", "submission_unknown", "Inspect state before retrying the write."
+		} else if task != "" {
+			out.Status = "running"
+		}
+		// Persist the reference before waiting, even if the caller disconnects.
+		record := func() {
+			if err := t.gate.record(t.name, plan, out.Status, task); err != nil {
+				out.Warnings = append(out.Warnings, err.Error())
+			}
+		}
+		record()
+		if wait && out.Status == "running" {
+			result := t.waitTask(ctx, plan.Node, task)
+			out.Status, out.Code, out.Message = result.Status, result.Code, result.Message
+			if result.Status == "completed" && result.ExitStatus != "OK" {
+				out.Warnings = append(out.Warnings, plan.Steps[i].Action+": "+result.ExitStatus)
+			}
+			if out.Status != "running" {
+				record()
+			}
+		}
+		switch out.Status {
+		case "running":
+			return nil, out, nil
+		case "completed":
+			continue
+		default:
+			if i > 0 {
+				out.Status = "partial"
+			}
+			return toolFailure(out)
+		}
 	}
-	// The MCP SDK discards typed output on Go errors. Preserve recovery
-	// information for clients even when the adapter reports an uncertain outcome.
-	body, marshalErr := json.Marshal(result)
-	if marshalErr != nil {
-		return nil, result, marshalErr
-	}
-	return &mcp.CallToolResult{IsError: true, StructuredContent: result, Content: []mcp.Content{&mcp.TextContent{Text: string(body)}}}, result, nil
+	return nil, out, nil
 }

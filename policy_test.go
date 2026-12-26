@@ -31,13 +31,13 @@ func (r *recorder) Plan(context.Context) (changePlan, error) {
 	return r.plan, nil
 }
 
-func (r *recorder) Apply(_ context.Context, p changePlan) (string, error) {
+func (r *recorder) ApplyStep(_ context.Context, p changePlan, _ int) (string, error) {
 	r.writes++
 	r.applied = p
 	if r.fail {
-		return "UPID:node:task", errors.New("secret upstream response")
+		return sampleTask, errors.New("secret upstream response")
 	}
-	return "UPID:node:task", nil
+	return sampleTask, nil
 }
 
 func exampleChange() *recorder {
@@ -82,7 +82,7 @@ func TestPolicy(t *testing.T) {
 			cfg.Connections["lab"] = c
 			gate := writeGate{cfg: &cfg, audit: &buf}
 			for _, preview := range []bool{false, true} {
-				if _, _, err := (target{name: "lab", gate: &gate}).write(t.Context(), nil, r, preview); err == nil {
+				if _, _, err := (target{name: "lab", gate: &gate}).write(t.Context(), nil, r, writeOptions{DryRun: preview, Wait: new(false)}); err == nil {
 					t.Fatal("expected denial")
 				}
 			}
@@ -135,7 +135,7 @@ func TestApproval(t *testing.T) {
 			srv := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 			done := make(chan struct{})
 			mcp.AddTool(srv, &mcp.Tool{Name: "probe"}, func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, writeResult, error) {
-				input, returnResult, err := (target{name: "lab", gate: &gate}).write(ctx, req, r, tc.preview)
+				input, returnResult, err := (target{name: "lab", gate: &gate}).write(ctx, req, r, writeOptions{DryRun: tc.preview, Wait: new(false)})
 				if tc.preview && (!returnResult.Approval || len(returnResult.Steps) != 1) {
 					t.Error("missing preview details")
 				}
@@ -223,7 +223,7 @@ connections:
 	t.Cleanup(cleanup)
 	client := testSession(t, srv, nil, nil)
 	tools, err := client.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 2 {
+	if err != nil || len(tools.Tools) != 3 {
 		t.Fatalf("disabled tool discovery: %v", err)
 	}
 	for _, tool := range tools.Tools {
@@ -271,7 +271,7 @@ func TestRecheckBeforeWrite(t *testing.T) {
 					cancel()
 				}
 			}
-			if _, _, err := dst.write(ctx, nil, op, false); err == nil || op.writes != 0 {
+			if _, _, err := dst.write(ctx, nil, op, writeOptions{Wait: new(false)}); err == nil || op.writes != 0 {
 				t.Fatal("write allowed after change")
 			}
 		})
@@ -307,7 +307,7 @@ func TestAuditFailure(t *testing.T) {
 			op.fail = tc.status == "unknown"
 			srv := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 			mcp.AddTool(srv, &mcp.Tool{Name: "probe"}, func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, writeResult, error) {
-				return dst.write(ctx, req, op, false)
+				return dst.write(ctx, req, op, writeOptions{Wait: new(false)})
 			})
 			client := testSession(t, srv, nil, nil)
 			result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "probe", Arguments: struct{}{}})
@@ -322,7 +322,7 @@ func TestAuditFailure(t *testing.T) {
 			}
 			raw, err := json.Marshal(result.StructuredContent)
 			var got writeResult
-			if err != nil || json.Unmarshal(raw, &got) != nil || result.IsError != op.fail || op.writes != 1 || got.TaskID != "UPID:node:task" || got.Status != tc.status || !slices.Contains(got.Warnings, "cannot record audit event") || strings.Contains(string(raw), "secret") {
+			if err != nil || json.Unmarshal(raw, &got) != nil || result.IsError != op.fail || op.writes != 1 || got.TaskID != sampleTask || got.Status != tc.status || !slices.Contains(got.Warnings, "cannot record audit event") || strings.Contains(string(raw), "secret") {
 				t.Fatalf("missing recovery details: %s", raw)
 			}
 		})

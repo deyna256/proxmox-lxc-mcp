@@ -2,9 +2,10 @@
 
 A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox VE.
 
-**Status** — The development build exposes three read-only tools over stdio.
-Use `cluster_info` to discover resources, `lxc_list` to find containers and
-`lxc_get` to inspect runtime state and pending changes. Writes are planned.
+**Status** — The development build exposes four read-only tools over stdio.
+Use `cluster_info` to discover resources, `lxc_list` to find containers,
+`lxc_get` to inspect runtime state and pending changes, and `task_get` to
+check a Proxmox task. Writes are planned.
 
 ## Run locally
 
