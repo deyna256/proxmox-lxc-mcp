@@ -15,6 +15,8 @@ import (
 type createArgs struct {
 	clusterArgs
 	writeOptions
+	Template        string    `json:"template,omitempty" jsonschema:"Exact template hostname or VMID as a string. Mutually exclusive with os."`
+	CloneMode       string    `json:"clone_mode,omitempty" jsonschema:"full (default) or linked for templates."`
 	Hostname        string    `json:"hostname"`
 	VMID            *int64    `json:"vmid,omitempty"`
 	Preset          string    `json:"preset,omitempty"`
@@ -37,6 +39,7 @@ type createArgs struct {
 type creation struct {
 	target
 	args     createArgs
+	clone    *cloneState
 	settings preset
 	image    string
 	network  map[int]string
@@ -74,31 +77,53 @@ func (a createArgs) resolve(cfg *config, c connection) (preset, error) {
 		Storage:         cmp.Or(a.Storage, p.Storage, d.Storage, s.Storage),
 		TemplateStorage: cmp.Or(a.TemplateStorage, p.TemplateStorage, d.TemplateStorage, s.TemplateStorage),
 		Pool:            cmp.Or(a.Pool, p.Pool, d.Pool, s.Pool),
-		Cores:           value(a.Cores, cmp.Or(p.Cores, d.Cores, s.Cores, 1)),
-		Memory:          value(a.Memory, cmp.Or(p.Memory, d.Memory, s.Memory, 512)),
-		Swap:            cmp.Or(a.Swap, p.Swap, d.Swap, s.Swap, new(512)),
-		Disk:            value(a.Disk, cmp.Or(p.Disk, d.Disk, s.Disk, 8)),
+		Cores:           value(a.Cores, cmp.Or(p.Cores, d.Cores, s.Cores)),
+		Memory:          value(a.Memory, cmp.Or(p.Memory, d.Memory, s.Memory)),
+		Swap:            cmp.Or(a.Swap, p.Swap, d.Swap, s.Swap),
+		Disk:            value(a.Disk, cmp.Or(p.Disk, d.Disk, s.Disk)),
 		Start:           cmp.Or(a.Start, p.Start, d.Start, s.Start, new(true)),
-		Onboot:          cmp.Or(a.Onboot, p.Onboot, d.Onboot, s.Onboot, new(false)),
-		Unprivileged:    cmp.Or(a.Unprivileged, p.Unprivileged, d.Unprivileged, s.Unprivileged, new(true)),
+		Onboot:          cmp.Or(a.Onboot, p.Onboot, d.Onboot, s.Onboot),
+		Unprivileged:    cmp.Or(a.Unprivileged, p.Unprivileged, d.Unprivileged, s.Unprivileged),
 	}
-	for _, src := range []preset{{OS: a.OS}, p, d, s} {
+	if a.OS != "" && a.Template != "" {
+		return preset{}, errors.New("choose only one of os and template")
+	}
+	for _, src := range []preset{{OS: a.OS, Template: a.Template}, p, d, s} {
 		if src.OS != "" || src.Template != "" {
 			r.OS, r.Template = src.OS, src.Template
 			break
 		}
 	}
+	if value(a.Cores, 1) < 1 || value(a.Memory, 16) < 16 || value(a.Disk, 1) < 1 ||
+		!r.valid() || r.Disk > 1<<32 {
+		return preset{}, errors.New("invalid CPU, memory, swap or disk size")
+	}
+	if r.Template != "" {
+		if a.CloneMode != "" && a.CloneMode != "full" && a.CloneMode != "linked" {
+			return preset{}, errors.New("clone_mode must be full or linked")
+		}
+		if a.AutoDownload != nil || a.Keys != nil || a.TemplateStorage != "" {
+			return preset{}, errors.New("auto_download, ssh_public_keys and template_storage require an image")
+		}
+		return r, nil
+	}
+	if a.CloneMode != "" {
+		return preset{}, errors.New("clone_mode requires a template")
+	}
+	r.Cores = cmp.Or(r.Cores, 1)
+	r.Memory = cmp.Or(r.Memory, 512)
+	r.Disk = cmp.Or(r.Disk, 8)
+	r.Swap = cmp.Or(r.Swap, new(512))
+	r.Onboot = cmp.Or(r.Onboot, new(false))
+	r.Unprivileged = cmp.Or(r.Unprivileged, new(true))
 	if r.OS == "" {
-		return preset{}, errors.New("select an OS image or a preset with an OS")
+		return preset{}, errors.New("select an OS image, template or preset")
 	}
 	if store, file, ok := strings.Cut(r.OS, ":vztmpl/"); ok {
 		if store == "" || a.TemplateStorage != "" && a.TemplateStorage != store {
 			return preset{}, errors.New("conflicting image storage")
 		}
 		r.TemplateStorage, r.OS = store, file
-	}
-	if r.Cores < 1 || r.Memory < 16 || *r.Swap < 0 || r.Disk < 1 || r.Disk > 1<<32 {
-		return preset{}, errors.New("invalid CPU, memory, swap or disk size")
 	}
 	return r, nil
 }
@@ -128,6 +153,9 @@ func (op *creation) Plan(ctx context.Context) (changePlan, error) {
 		if err != nil {
 			return changePlan{}, err
 		}
+	}
+	if r.Template != "" {
+		return op.planClone(ctx, r, info)
 	}
 	auto := value(op.args.AutoDownload, value(c.AutoDownload, true))
 	place, err := op.place(ctx, info.Nodes, r, auto)
@@ -195,7 +223,7 @@ func (op *creation) place(ctx context.Context, nodes []nodeInfo, r preset, auto 
 	}
 	var choices []placement
 	for _, n := range nodes {
-		if !strings.HasPrefix(n.Version, "9.") || n.Cores < r.Cores || n.Used == nil || *n.Used < 0 || n.Memory < *n.Used || (n.Memory-*n.Used)>>20 < int64(r.Memory) {
+		if !strings.HasPrefix(n.Version, "9.") || !n.fits(r.Cores, r.Memory) {
 			continue
 		}
 		roots := stores(n, "rootdir", r.Storage, int64(r.Disk)<<30)
@@ -231,4 +259,8 @@ func (op *creation) place(ctx context.Context, nodes []nodeInfo, r preset, auto 
 		return placement{}, errors.New("select one eligible Proxmox VE 9 node and template_storage using cluster_info")
 	}
 	return choices[0], nil
+}
+
+func (n nodeInfo) fits(cores, memory int) bool {
+	return n.Cores > 0 && n.Cores >= cores && n.Used != nil && *n.Used >= 0 && n.Memory >= *n.Used && (n.Memory-*n.Used)>>20 >= int64(memory)
 }

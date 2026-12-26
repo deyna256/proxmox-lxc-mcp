@@ -175,7 +175,7 @@ func (cfg config) validate() error {
 }
 
 func (p preset) valid() bool {
-	return (p.OS == "" || p.Template == "") && p.Cores >= 0 && p.Memory >= 0 && p.Disk >= 0 && (p.Swap == nil || *p.Swap >= 0)
+	return (p.OS == "" || p.Template == "") && p.Cores >= 0 && (p.Memory == 0 || p.Memory >= 16) && p.Disk >= 0 && (p.Swap == nil || *p.Swap >= 0)
 }
 
 func validName(s string) bool { return s != "" && s == strings.TrimSpace(s) }
