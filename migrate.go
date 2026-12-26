@@ -48,15 +48,13 @@ func (op *migration) Plan(ctx context.Context) (changePlan, error) {
 	if err != nil {
 		return changePlan{}, err
 	}
-	guest, p := state.guest, state.changePlan
+	p := state.changePlan
 	if p.Node == a.TargetNode {
 		return changePlan{}, errors.New("select a different node in the same cluster")
 	}
-	if err := guest.refresh(ctx, op.client, nil); err != nil {
+	guest, err := state.standalone(ctx, op.client)
+	if err != nil {
 		return changePlan{}, err
-	}
-	if guest.Name == "" || guest.Name != state.current.Hostname || !guest.unmanaged {
-		return changePlan{}, errors.New("migration requires an identified guest outside HA management")
 	}
 	running := guest.Status == "running"
 	if !running && guest.Status != "stopped" || running && !a.Restart {
@@ -184,7 +182,7 @@ func (op *migration) migrationVolumes(ctx context.Context, p changePlan, source 
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, v := range cfg.attached() {
+		for _, v := range cfg.Volumes {
 			add(v)
 			historical[v.Store] = true
 		}

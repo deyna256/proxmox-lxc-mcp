@@ -34,6 +34,7 @@ func TestUpdate(t *testing.T) {
 		{"post replacement", "full", "lxc_disk", `{"id":220,"action":"resize","disk":"rootfs","size":12}`, "partial", 1},
 		{"uncapped", "full", "lxc_update", `{"id":220,"memory":2048}`, "", 0},
 		{"inconsistent", "full", "lxc_update", `{"id":220,"memory":2048}`, "partial", 1},
+		{"long description", "full", "lxc_update", `{"id":220,"dry_run":true,"description":"` + strings.Repeat("x", 8193) + `"}`, "", 0},
 		{"metadata", "full", "lxc_update", `{"id":220,"tags":["Web","db"],"description":"notes","hostname":"renamed","swap":0,"onboot":false}`, "completed", 1},
 		{"resize", "full", "lxc_disk", `{"id":220,"action":"resize","disk":"rootfs","size":12}`, "completed", 1},
 		{"denied", "safe", "lxc_disk", `{"id":220,"action":"resize","disk":"rootfs","size":12}`, "", 0},

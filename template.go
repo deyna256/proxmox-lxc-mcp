@@ -161,17 +161,21 @@ func (op *templateChange) Plan(ctx context.Context) (changePlan, error) {
 			return changePlan{}, errors.New("supply an exact local image volume ID from list")
 		}
 		local, err := op.localImages(ctx, n.Name, a.Storage, file)
-		if err != nil || len(local) != 1 || local[0].Size <= 0 || local[0].Timestamp <= 0 {
+		if err != nil || !usableImage(local) || local[0].Timestamp <= 0 {
 			return changePlan{}, errors.New("cannot identify one local image")
 		}
 		op.image = a.Image
-		p.Digest = fmt.Sprintf("%d:%d", local[0].Size, local[0].Timestamp)
+		p.Digest = local[0].identity()
 		p.Steps = []step{{"lxc_template.delete", "permanently remove " + op.image}}
 	default:
 		return changePlan{}, errors.New("unknown template action")
 	}
 	p.Image = op.image
 	return p, nil
+}
+
+func (image templateSource) identity() string {
+	return fmt.Sprintf("%d:%d", image.Size, image.Timestamp)
 }
 
 func (op *templateChange) planConversion(ctx context.Context) (changePlan, error) {
@@ -183,8 +187,9 @@ func (op *templateChange) planConversion(ctx context.Context) (changePlan, error
 	if err != nil {
 		return changePlan{}, err
 	}
-	c, p := state.guest, state.changePlan
-	if state.protected() || c.refresh(ctx, op.client, nil) != nil || c.Status != "stopped" || !c.unmanaged || c.Name == "" || c.Name != state.current.Hostname {
+	p := state.changePlan
+	c, err := state.standalone(ctx, op.client)
+	if state.protected() || err != nil || c.Status != "stopped" {
 		return changePlan{}, errors.New("select an unprotected stopped container outside HA management")
 	}
 	tree, err := op.snapshots(ctx, c.Node, c.ID)
@@ -241,7 +246,7 @@ func (op *templateChange) VerifyStep(ctx context.Context, p changePlan, _ int, o
 		return nil
 	}
 	images, err := op.localImages(ctx, p.Node, a.Storage, strings.TrimPrefix(op.image, a.Storage+":vztmpl/"))
-	if err != nil || a.Action == "download" && (len(images) != 1 || images[0].Size <= 0) || a.Action == "delete" && len(images) != 0 {
+	if err != nil || a.Action == "download" && !usableImage(images) || a.Action == "delete" && len(images) != 0 {
 		return errors.New("cannot verify image inventory")
 	}
 	out.Removed = a.Action == "delete"

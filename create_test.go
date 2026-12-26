@@ -31,6 +31,14 @@ func TestCreate(t *testing.T) {
 		{"ambiguous", nil, "", 0},
 		{"third party", nil, "", 0},
 		{"stale storage", nil, "partial", 1},
+		{"empty download", nil, "partial", 1},
+		{"local changed", map[string]any{"template_storage": "ssd"}, "", 0},
+		{"local empty", map[string]any{"template_storage": "ssd"}, "", 0},
+		{"inventory lag", nil, "completed", 3},
+		{"wrong disk", nil, "partial", 2},
+		{"wrong network", nil, "partial", 2},
+		{"wrong onboot", nil, "partial", 2},
+		{"wrong swap", nil, "partial", 2},
 		{"wrong privileges", nil, "partial", 2},
 		{"wrong memory", nil, "partial", 2},
 		{"local", map[string]any{"auto_download": false, "dry_run": true}, "preview", 0},
@@ -148,6 +156,7 @@ func TestCreateNetworks(t *testing.T) {
 
 func createFixture(t *testing.T, scenario string, writes *atomic.Int32) *httptest.Server {
 	t.Helper()
+	var lag, lookups atomic.Int32
 	return httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
@@ -177,6 +186,22 @@ func createFixture(t *testing.T, scenario string, writes *atomic.Int32) *httptes
 		if scenario == "third party" {
 			data["/nodes/a/aplinfo"] = strings.ReplaceAll(data["/nodes/a/aplinfo"], "download.proxmox.com", "other.example")
 		}
+		ip := "dhcp"
+		if local {
+			ip = "192.0.2.10/24"
+		}
+		cfg := fmt.Sprintf(`{"digest":"abc","hostname":"demo","memory":2048,"cores":2,"swap":512,"unprivileged":1,"onboot":0,"rootfs":"ssd:vol,size=8G","net0":"name=eth0,bridge=vmbr0,ip=%s,type=veth,hwaddr=02:00:00:00:00:01"}`, ip)
+		switch scenario {
+		case "wrong network":
+			cfg = strings.Replace(cfg, "ip=dhcp", "ip=manual", 1)
+		case "wrong disk":
+			cfg = strings.Replace(cfg, "8G", "2G", 1)
+		case "wrong swap":
+			cfg = strings.Replace(cfg, "512", "256", 1)
+		case "wrong onboot":
+			cfg = strings.Replace(cfg, `"onboot":0`, `"onboot":1`, 1)
+		}
+		data["/nodes/a/lxc/220/config"] = cfg
 		if scenario == "wrong privileges" {
 			data["/nodes/a/lxc/220/pending"] = strings.ReplaceAll(data["/nodes/a/lxc/220/pending"], `"unprivileged","value":1`, `"unprivileged","value":0`)
 		}
@@ -191,13 +216,22 @@ func createFixture(t *testing.T, scenario string, writes *atomic.Int32) *httptes
 			data["/nodes/a/storage/other/content"] = "[]"
 		}
 		if n > 0 {
-			data["/nodes/a/storage/ssd/content"] = fmt.Sprintf(`[{"volid":%q}]`, image)
+			data["/nodes/a/storage/ssd/content"] = fmt.Sprintf(`[{"volid":%q,"size":1024}]`, image)
+			if scenario == "local changed" && path == "/nodes/a/storage/ssd/content" {
+				data[path] = fmt.Sprintf(`[{"volid":%q,"size":1024,"ctime":%d}]`, image, lookups.Add(1))
+			}
+			if scenario == "empty download" || scenario == "local empty" {
+				data["/nodes/a/storage/ssd/content"] = fmt.Sprintf(`[{"volid":%q,"size":0}]`, image)
+			}
 		}
 		if scenario == "ambiguous" {
 			data["/nodes/a/network"] = `[{"iface":"br0","type":"bridge","active":1},{"iface":"br1","type":"bridge","active":1}]`
 		}
 		if scenario == "start" {
 			data["/cluster/resources"] = `[{"type":"lxc","vmid":220,"node":"a","pool":"lab","status":"unknown"}]`
+		}
+		if scenario == "inventory lag" && n == 2 && path == "/cluster/resources" && lag.Add(1) <= 5 {
+			data[path] = "[]"
 		}
 		if scenario == "wrong guest" {
 			data["/nodes/a/lxc/220/status/current"] = `{"vmid":220,"name":"other","status":"stopped"}`

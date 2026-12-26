@@ -123,18 +123,7 @@ func connect(t *testing.T, cfg config) *testClient {
 		if readOnly, ok := want[tool.Name]; !ok || tool.Annotations == nil || tool.Annotations.ReadOnlyHint != readOnly || tool.OutputSchema == nil {
 			t.Fatalf("unexpected tool: %+v", tool)
 		}
-		raw, err := json.Marshal(tool.OutputSchema)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var schema jsonschema.Schema
-		if err := json.Unmarshal(raw, &schema); err != nil {
-			t.Fatal(err)
-		}
-		outputs[tool.Name], err = schema.Resolve(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		outputs[tool.Name] = resolveSchema(t, tool.OutputSchema)
 		delete(want, tool.Name)
 	}
 	if len(want) != 0 {
@@ -198,4 +187,21 @@ func testSession(t *testing.T, srv *mcp.Server, opts *mcp.ClientOptions, session
 	}
 	t.Cleanup(func() { session.Close() })
 	return session
+}
+
+func resolveSchema(t *testing.T, data any) *jsonschema.Resolved {
+	t.Helper()
+	raw, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema jsonschema.Schema
+	if json.Unmarshal(raw, &schema) != nil || schema.Type != "object" {
+		t.Fatal("missing object schema")
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
 }

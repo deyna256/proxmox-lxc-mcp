@@ -2,7 +2,9 @@
 
 Run this only from a reviewed checkout on a dedicated Proxmox VE 9 test system.
 It creates a stopped Debian 13 container, converts it to a template, makes a
-full clone, changes memory, grows the disk and deletes both guests.
+full clone with the same random hostname, changes memory, grows the disk
+and deletes both guests. The duplicate name tests that writes require an
+unambiguous target. The test verifies both guests after that denial.
 
 Reserve two consecutive free VMIDs exclusively for the run. Use an empty
 pool whose name starts with `mcp-`. Provide one storage with rootdir and
@@ -28,6 +30,8 @@ through MCP. To exercise a partial result deterministically, the test calls
 the write handler directly and injects a verification error after successful
 clone readback. Polling must leave the memory change pending. The test checks
 the specific denial for an over-limit update before applying a permitted one.
+It lists snapshots, disks and interfaces and previews start and deletion.
+Neither guest should run. See the [verification report](verification.md).
 
 Cleanup uses a separate deadline even after assertion failures. It checks
 the random hostname, node, pool, VMID and stopped, unlocked state before

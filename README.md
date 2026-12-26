@@ -56,8 +56,7 @@ presets:
 
 TLS verification is always enabled. Set `ca_file` on a connection to a
 PEM CA file if your system trust store lacks the issuer. Omitted allowlists
-use the token's visibility. An empty list permits nothing. The current build
-supports stdio. The full specification describes future settings.
+use the token's visibility. An empty list permits nothing.
 
 Call `cluster_info` with `{}` for a single connection, or pass
 `{"connection":"lab","node":"pve1"}` to select an online node. The
@@ -236,6 +235,7 @@ See the [access rules](SPEC.md#access) and [approval flow](docs/architecture.md#
 - [Specification and configuration](SPEC.md)
 - [MCP tools and examples](docs/tools.md)
 - [Architecture and access control](docs/architecture.md)
+- [Release checks and tested limits](docs/verification.md)
 - [Roadmap](ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
 

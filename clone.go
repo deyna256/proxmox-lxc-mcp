@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -146,8 +147,21 @@ func (op *creation) verifyClone(ctx context.Context, p changePlan, action string
 	}
 	if actual.Template.Bool() || actual.Hostname != op.args.Hostname || actual.Unprivileged != expected.Unprivileged || actual.Onboot != expected.Onboot ||
 		actual.Cores != expected.Cores || actual.Memory != expected.Memory || actual.Swap != expected.Swap ||
-		!slices.Equal(actual.Volumes, expected.Volumes) || !slices.Equal(actual.Bridges, expected.Bridges) {
+		len(actual.Unused) != 0 || len(actual.Volumes) != len(expected.Volumes) || len(actual.networks) != len(expected.networks) {
 		return errors.New("clone differs from the checked plan")
+	}
+	// Proxmox allocates new volumes and MACs only on the first step.
+	if action == "lxc_create" {
+		for i, v := range actual.Volumes {
+			expected.Volumes[i].ID = v.ID
+		}
+		if !maps.EqualFunc(expected.networks, actual.networks, netFields.regenerated) {
+			return errors.New("unexpected clone network")
+		}
+		expected.networks = actual.networks
+	}
+	if !slices.Equal(actual.Volumes, expected.Volumes) || !maps.EqualFunc(expected.networks, actual.networks, maps.Equal[netFields, netFields]) {
+		return errors.New("clone disks or interfaces differ from the checked plan")
 	}
 	state.digest = actual.Digest
 	return nil

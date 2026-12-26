@@ -36,6 +36,9 @@ func TestClone(t *testing.T) {
 		{"conflict", map[string]any{"template": "base", "os": "debian-13"}, "", 0},
 		{"preview", map[string]any{"template": "base", "dry_run": true, "memory": 2048}, "preview", 0},
 		{"no wait", map[string]any{"template": "base", "memory": 2048, "wait": false, "start": true}, "running", 1},
+		{"disk replaced", map[string]any{"template": "base", "memory": 2048, "start": true}, "partial", 2},
+		{"mac changed", map[string]any{"template": "base", "memory": 2048, "start": true}, "partial", 2},
+		{"mac copied", map[string]any{"template": "base", "start": true}, "partial", 1},
 		{"override", map[string]any{"template": "base", "memory": 2048}, "completed", 2},
 		{"partial", map[string]any{"template": "base", "memory": 2048, "start": true}, "partial", 1},
 	} {
@@ -99,12 +102,19 @@ func cloneFixture(t *testing.T, scenario string, writes *atomic.Int32) *httptest
 			"/pools":                             `[{"poolid":"lab"}]`,
 			"/cluster/nextid":                    `"220"`,
 			"/cluster/resources":                 `[{"type":"lxc","vmid":200,"name":"base","node":"a","pool":"lab","status":"stopped","template":1}]`,
-			"/nodes/a/lxc/200/config":            `{"digest":"original","hostname":"base","template":1,"memory":1024,"cores":3,"unprivileged":1,"rootfs":"ssd:base-200-disk-0,size=12G","net0":"name=eth0,bridge=vmbr0,ip=dhcp"}`,
+			"/nodes/a/lxc/200/config":            `{"digest":"original","hostname":"base","template":1,"memory":1024,"cores":3,"unprivileged":1,"rootfs":"ssd:base-200-disk-0,size=12G","net0":"name=eth0,bridge=vmbr0,ip=dhcp,hwaddr=02:00:00:00:00:01"}`,
 			"/nodes/a/lxc/200/feature":           fmt.Sprintf(`{"hasFeature":%t,"nodes":["a"]}`, scenario != "unsupported"),
 			"/nodes/a/tasks/" + task + "/status": fmt.Sprintf(`{"node":"a","upid":%q,"id":"200","type":"vzclone","user":"test@pve","status":"stopped","exitstatus":"OK"}`, task),
-			"/nodes/a/lxc/220/config":            fmt.Sprintf(`{"digest":"fresh","hostname":"demo","memory":%d,"cores":3,"unprivileged":1,"rootfs":"ssd:subvol-220-disk-0,size=12G","net0":"name=eth0,bridge=vmbr0,ip=dhcp"}`, memory),
+			"/nodes/a/lxc/220/config":            fmt.Sprintf(`{"digest":"fresh","hostname":"demo","memory":%d,"cores":3,"unprivileged":1,"rootfs":"ssd:subvol-220-disk-0,size=12G","net0":"name=eth0,bridge=vmbr0,ip=dhcp,hwaddr=02:00:00:00:00:02"}`, memory),
 			"/nodes/a/lxc/220/status/current":    `{"vmid":220,"name":"demo","status":"stopped"}`,
 			"/nodes/a/lxc/220/pending":           fmt.Sprintf(`[{"key":"memory","value":%d},{"key":"hostname","value":"demo"},{"key":"cores","value":3},{"key":"unprivileged","value":1}]`, memory),
+		}
+		const key = "/nodes/a/lxc/220/config"
+		if scenario == "mac copied" || scenario == "mac changed" && n > 1 {
+			data[key] = strings.Replace(data[key], "00:02", "00:01", 1)
+		}
+		if scenario == "disk replaced" && n > 1 {
+			data[key] = strings.Replace(data[key], "disk-0", "disk-1", 1)
 		}
 		if scenario == "defaults" {
 			data["/nodes/a/lxc/200/config"] = strings.Replace(data["/nodes/a/lxc/200/config"], `"memory":1024,"cores":3,`, "", 1)

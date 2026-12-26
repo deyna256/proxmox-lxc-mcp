@@ -179,29 +179,32 @@ func (t target) checkTask(node, kind, id, task string) (string, error) {
 	return task, nil
 }
 
+func usableImage(images []templateSource) bool {
+	return len(images) == 1 && images[0].Size > 0
+}
+
 func (op *creation) VerifyStep(ctx context.Context, p changePlan, i int, out *writeResult) error {
 	action := p.Steps[i].Action
 	if action == "lxc_template.download" {
 		images, err := op.localImages(ctx, p.Node, op.settings.TemplateStorage, strings.TrimPrefix(op.image, op.settings.TemplateStorage+":vztmpl/"))
-		if err != nil || len(images) != 1 {
+		if err != nil || !usableImage(images) {
 			return errors.New("image not found after download")
 		}
-		n := nodeInfo{Name: p.Node}
-		if err := n.inspectStorage(ctx, nodes.New(op.client), op.gate.cfg.Connections[op.name].Storages); err != nil {
-			return err
-		}
-		if len(stores(n, "rootdir", op.settings.Storage, int64(op.settings.Disk)<<30)) == 0 {
-			return errors.New("root storage no longer available")
-		}
-		return nil
+		return op.checkDiskSpace(ctx, p.Node, op.settings.Storage, int64(op.settings.Disk)<<30)
 	}
 	a := getArgs{ID: &p.VMID}
 	a.Node, a.Detail = p.Node, "full"
 	details, err := getLXC(ctx, op.target, a)
+	if action == "lxc_create" && errors.Is(err, errContainerUnavailable) {
+		return errAwaitInventory
+	}
 	if err != nil {
 		return err
 	}
 	c := details.Container
+	if action == "lxc_create" && c.Name == op.args.Hostname && c.Pool == "" && p.Pool != "" {
+		return errAwaitInventory
+	}
 	if c.Name != op.args.Hostname || c.Pool != p.Pool {
 		return errors.New("unexpected guest identity")
 	}
@@ -227,6 +230,23 @@ func (op *creation) VerifyStep(ctx context.Context, p changePlan, i int, out *wr
 	if err != nil || unprivileged != *op.settings.Unprivileged ||
 		current["cores"] != strconv.Itoa(op.settings.Cores) || current["memory"] != strconv.Itoa(op.settings.Memory) {
 		return errors.New("unexpected container settings")
+	}
+	cfg, err := op.guestConfig(ctx, p.Node, p.VMID)
+	if err != nil {
+		return err
+	}
+	r := op.settings
+	if cfg.Template.Bool() || cfg.Hostname != op.args.Hostname || cfg.Memory != r.Memory || cfg.Cores != r.Cores ||
+		cfg.Unprivileged.Bool() != *r.Unprivileged || cfg.Swap != *r.Swap || cfg.Onboot.Bool() != *r.Onboot ||
+		len(cfg.Volumes) != 1 || len(cfg.Unused) != 0 || cfg.Volumes[0].Store != r.Storage || cfg.Volumes[0].Bytes != int64(r.Disk)<<30 ||
+		len(cfg.networks) != len(op.network) {
+		return errors.New("created guest differs from the checked plan")
+	}
+	for index, spec := range op.network {
+		want, err := netProperties(spec)
+		if err != nil || !want.matches(cfg.networks["net"+strconv.Itoa(index)]) {
+			return errors.New("unexpected guest network")
+		}
 	}
 	return nil
 }

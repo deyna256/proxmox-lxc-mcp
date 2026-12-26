@@ -63,3 +63,7 @@ schema-check:
       https://pve.proxmox.com/pve-docs/api-viewer/apidoc.js -o "$tmp/apidoc.js"
     just schema "$tmp/apidoc.js" > "$tmp/current"
     diff -U0 --label baseline --label upstream internal/schema/baseline.txt "$tmp/current"
+
+# Requires MCP Inspector on PATH. Uses local fixtures only.
+test-release:
+    go test -tags release -count=1 -timeout 4m -run '^TestRelease$' -v .

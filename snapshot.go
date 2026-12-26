@@ -192,12 +192,9 @@ func (op *snapshotChange) Plan(ctx context.Context) (changePlan, error) {
 		op.saved = saved
 		effect = fmt.Sprintf("permanently delete snapshot %s (timestamp %d)", name, found.Timestamp)
 		if action == "rollback" {
-			c := state.guest
-			if err := c.refresh(ctx, op.client, nil); err != nil {
+			c, err := state.standalone(ctx, op.client)
+			if err != nil {
 				return changePlan{}, err
-			}
-			if !c.unmanaged || c.Name == "" || c.Name != state.current.Hostname {
-				return changePlan{}, errors.New("rollback requires an identified container outside HA management")
 			}
 			p.UID, p.Previous = c.uid, c.Status
 			if tree.running || c.Status != "stopped" {
@@ -251,7 +248,7 @@ func (op *snapshotChange) planRollback(ctx context.Context, p *changePlan, curre
 			return err
 		}
 	}
-	restored := op.saved.attached()
+	restored := op.saved.Volumes
 	op.retained = map[string]bool{}
 	for _, v := range current.disks() {
 		if !slices.ContainsFunc(restored, func(s volume) bool { return s.ID == v.ID }) {
@@ -328,10 +325,6 @@ func (op *snapshotChange) VerifyStep(ctx context.Context, p changePlan, _ int, o
 	return errors.New("snapshot outcome not verified")
 }
 
-func (cfg guestConfig) attached() []volume {
-	return cfg.disks()[:len(cfg.Volumes)]
-}
-
 func (op *snapshotChange) restored(actual guestConfig) bool {
 	saved := op.saved
 	if len(actual.Unused) != len(op.retained) {
@@ -342,5 +335,5 @@ func (op *snapshotChange) restored(actual guestConfig) bool {
 			return false
 		}
 	}
-	return actual.sameSettings(saved) && slices.Equal(actual.attached(), saved.attached())
+	return actual.sameSettings(saved) && slices.Equal(actual.Volumes, saved.Volumes)
 }

@@ -66,6 +66,7 @@ func TestBackup(t *testing.T) {
 		{"invalid mode", create + `,"mode":"stop"`, "", 0, 0},
 		{"missing", strings.Replace(restore, oldArchive, newArchive, 1), "", 0, 0},
 		{"default", restore, "completed", 1, 0},
+		{"unknown pool", restore + `,"pool":"missing","dry_run":true`, "", 0, 0},
 		{"explicit", restore + `,"vmid":221`, "completed", 1, 0},
 		{"overwrite missing id", restore + `,"overwrite":true`, "", 0, 0},
 		{"occupied", restore + `,"vmid":220`, "", 0, 0},
@@ -215,6 +216,8 @@ func backupFixture(t *testing.T, scenario string, args map[string]any, writes, p
 			}
 		}
 		switch route {
+		case "/pools":
+			fmt.Fprint(w, `{"data":[]}`)
 		case "/cluster/resources":
 			fmt.Fprintf(w, `{"data":[{"type":"lxc","vmid":%s,"name":%q,"node":"a","status":%q}]}`, guest, name, status)
 		case "/cluster/nextid":
@@ -308,5 +311,12 @@ func TestBackupOwner(t *testing.T) {
 		if got := backupOwner(name); got != want {
 			t.Errorf("%s owner=%d, want %d", name, got, want)
 		}
+	}
+}
+
+func TestRestoreHint(t *testing.T) {
+	tool, err := groupDefinition[backupArgs](config{Mode: "full", DisabledTools: []string{"lxc_backup.delete"}}, "lxc_backup", backupActions)
+	if err != nil || tool == nil || !value(tool.Annotations.DestructiveHint, false) {
+		t.Fatal("restore can overwrite a stopped guest")
 	}
 }

@@ -223,11 +223,7 @@ func (op *diskChange) planVolume(ctx context.Context, p changePlan, cfg guestCon
 func (op *diskChange) mountKey() string { return "mp" + strconv.Itoa(op.slot) }
 
 func (cfg guestConfig) disks() []volume {
-	disks := slices.Concat(cfg.Volumes, cfg.Unused)
-	for i, v := range disks {
-		_, disks[i].ID, _ = volumeIdentity(cfg.volumeSpecs[v.Key])
-	}
-	return disks
+	return slices.Concat(cfg.Volumes, cfg.Unused)
 }
 
 func (t target) visibleDisks(cfg guestConfig) []volume {

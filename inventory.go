@@ -58,7 +58,7 @@ func openClient(c connection) (pve.Client, error) {
 }
 
 func discover(ctx context.Context, client pve.Client, c connection, filter string) (inventory, error) {
-	result := inventory{Status: "completed", Pools: []string{}}
+	result := inventory{Status: "completed"}
 	api := nodes.New(client)
 	var err error
 	result.Nodes, err = onlineNodes(ctx, api, c, filter)
@@ -70,20 +70,26 @@ func discover(ctx context.Context, client pve.Client, c connection, filter strin
 			return inventory{}, err
 		}
 	}
-	if c.Pools.deniesAll() {
+	result.Pools, err = visiblePools(ctx, client, c.Pools)
+	return result, err
+}
+
+func visiblePools(ctx context.Context, client pve.Client, allowed allowlist) ([]string, error) {
+	result := []string{}
+	if allowed.deniesAll() {
 		return result, nil
 	}
 	groups, err := pools.New(client).ListPools(ctx, nil)
 	if err != nil {
-		return inventory{}, errors.New("cannot list pools, check pool access")
+		return nil, errors.New("cannot list pools, check pool access")
 	}
 	for _, row := range *groups {
 		var p struct{ PoolID string }
 		if json.Unmarshal(row, &p) != nil || p.PoolID == "" {
-			return inventory{}, errors.New("invalid pool response")
+			return nil, errors.New("invalid pool response")
 		}
-		if c.Pools.allows(p.PoolID) {
-			result.Pools = append(result.Pools, p.PoolID)
+		if allowed.allows(p.PoolID) {
+			result = append(result, p.PoolID)
 		}
 	}
 	return result, nil

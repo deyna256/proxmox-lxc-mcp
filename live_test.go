@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strconv"
@@ -102,7 +103,8 @@ func TestLive(t *testing.T) {
 		t.Fatal("both test VMIDs must be free")
 	}
 	prefix := "mcp-" + strings.ToLower(rand.Text()[:10])
-	base, clone := prefix+"-base", prefix+"-clone"
+	// Deliberately duplicate the hostname to exercise exact-name ambiguity.
+	base, clone := prefix, prefix
 	create := map[string]any{"vmid": first, "hostname": base, "os": "debian-13", "disk": 2, "networks": []any{}, "auto_download": false, "start": false, "dry_run": true}
 	t.Cleanup(func() { r.cleanup(first, base) })
 	preview := r.write("lxc_create", create, "preview")
@@ -127,6 +129,18 @@ func TestLive(t *testing.T) {
 	// a pool-scoped task_get must refuse to disclose that guest.
 	r.awaitStopped(ctx, first, base, false)
 	r.waitTask(out)
+	// Verify the same settings a synchronous create would check before start.
+	var settings creation
+	settings.target = backend
+	raw, err := json.Marshal(create)
+	if err != nil || json.Unmarshal(raw, &settings.args) != nil {
+		t.Fatal("cannot read create settings")
+	}
+	settings.settings, err = settings.args.resolve(&cfg, c)
+	settings.settings.Storage = storage
+	if err != nil || settings.VerifyStep(ctx, changePlan{Node: node, VMID: int64(first), Pool: pool, Steps: preview.Steps}, 0, &out) != nil {
+		t.Fatal("production create verification failed")
+	}
 	r.check(first, base, 512, "2G")
 	t.Log("timed out after submission, recovered through task_get")
 	r.write("lxc_template", map[string]any{"action": "convert", "id": first, "timeout": 120}, "completed")
@@ -135,18 +149,27 @@ func TestLive(t *testing.T) {
 		VMID: new(int64(first + 1)), Hostname: clone, Template: strconv.Itoa(first),
 		Memory: new(768), Start: new(false),
 	}
-	op := &failCloneCheck{creation: &creation{target: backend, args: args}, run: &r}
+	op := &failCloneCheck{creation: &creation{target: backend, args: args}}
 	t.Cleanup(func() { r.cleanup(first+1, clone) })
 	failure, out, err := backend.write(ctx, nil, op, writeOptions{Timeout: new(120)})
 	if err != nil {
 		t.Fatal("clone plan rejected")
 	}
-	if failure == nil || !failure.IsError || !op.verified || out.Status != "partial" || out.Code != "verification_failed" ||
+	t.Logf("clone readback attempts: %d", op.reads)
+	if !op.verified {
+		t.Fatalf("clone readback failed before injection: %v", op.lastErr)
+	}
+	if failure == nil || !failure.IsError || out.Status != "partial" || out.Code != "verification_failed" ||
 		len(out.RemainingSteps) != 1 || out.RemainingSteps[0] != "lxc_update" {
 		t.Fatalf("expected partial clone with a pending update, got %s (%s)", out.Status, out.Code)
 	}
 	r.waitTask(out)
 	r.check(first+1, clone, 512, "2G")
+	r.awaitStopped(ctx, first+1, clone, false)
+	r.call("lxc_update", map[string]any{"name": clone, "memory": 640}, nil, fmt.Sprintf("ambiguous container, select an id or node: %d on %s, %d on %s", first, node, first+1, node))
+	r.check(first, base, 512, "2G")
+	r.check(first+1, clone, 512, "2G")
+	t.Log("ambiguous name rejected, neither guest changed")
 	t.Log("clone completed independently, poll did not apply remaining update")
 	r.call("lxc_update", map[string]any{"id": first + 1, "memory": 2048}, nil, "resulting memory unknown or over limit")
 	r.check(first+1, clone, 512, "2G")
@@ -155,18 +178,29 @@ func TestLive(t *testing.T) {
 	r.write("lxc_disk", map[string]any{"action": "resize", "id": first + 1, "disk": "rootfs", "size": 3, "timeout": 120}, "completed")
 	r.check(first+1, clone, 768, "3G")
 	t.Log("denial, memory update and disk growth verified")
+	for _, tool := range []string{"lxc_snapshot", "lxc_network", "lxc_disk"} {
+		r.call(tool, map[string]any{"id": first + 1, "action": "list"}, nil, "")
+	}
+	r.write("lxc_power", map[string]any{"id": first + 1, "action": "start", "dry_run": true}, "preview")
+	r.write("lxc_delete", map[string]any{"id": first + 1, "dry_run": true}, "preview")
+	if !r.stopped(ctx, first+1, clone, false) {
+		t.Fatal("preview affected the clone")
+	}
+	t.Log("snapshot, network and disk lists plus power and delete previews verified")
 }
 
 // Fail only after the actual clone has passed its ordinary readback.
 type failCloneCheck struct {
 	*creation
 	verified bool
-	run      *liveRun
+	lastErr  error
+	reads    int
 }
 
 func (op *failCloneCheck) VerifyStep(ctx context.Context, p changePlan, i int, out *writeResult) error {
-	op.run.awaitStopped(ctx, int(p.VMID), op.args.Hostname, false)
+	op.reads++
 	if err := op.creation.VerifyStep(ctx, p, i, out); err != nil {
+		op.lastErr = err
 		return err
 	}
 	op.verified = true

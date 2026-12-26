@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -316,3 +317,53 @@ func TestAuditFailure(t *testing.T) {
 }
 
 func (*recorder) VerifyStep(context.Context, changePlan, int, *writeResult) error { return nil }
+
+type twoStepChange struct{ *recorder }
+
+func (op twoStepChange) ApplyStep(_ context.Context, _ changePlan, i int) (string, error) {
+	op.writes++
+	if i == 1 {
+		return "", errors.New("submission failed")
+	}
+	return "", nil
+}
+
+func TestStepAudit(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		var log bytes.Buffer
+		cfg := config{Mode: "full", Connections: map[string]connection{"lab": {}}}
+		dst := target{name: "lab", gate: &writeGate{cfg: &cfg, audit: auditFunc(func(b []byte) (int, error) {
+			if fail && bytes.Contains(b, []byte(`"step":2`)) {
+				return 0, errors.New("private")
+			}
+			return log.Write(b)
+		})}}
+		op := twoStepChange{exampleChange()}
+		op.plan.Steps = append(op.plan.Steps, step{"lxc_power.start", "start"})
+		result, out, err := dst.write(t.Context(), nil, op, writeOptions{})
+		if err != nil || !result.IsError || out.Status != "partial" {
+			t.Fatalf("expected partial: %+v %v", out, err)
+		}
+		if fail {
+			if op.writes != 1 || !slices.Contains(out.Warnings, "cannot record audit event") {
+				t.Fatal("missing audit failure or extra write")
+			}
+			continue
+		}
+		var events []string
+		dec := json.NewDecoder(&log)
+		for dec.More() {
+			var event struct {
+				Step             int
+				Action, Decision string
+			}
+			if err := dec.Decode(&event); err != nil {
+				t.Fatal(err)
+			}
+			events = append(events, fmt.Sprintf("%d %s %s", event.Step, event.Action, event.Decision))
+		}
+		if !slices.Equal(events, []string{"1 lxc_update authorized", "1 lxc_update completed", "2 lxc_power.start authorized", "2 lxc_power.start partial"}) {
+			t.Fatal(events)
+		}
+	}
+}

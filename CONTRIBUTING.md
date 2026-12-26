@@ -76,6 +76,7 @@ Run `just ci` for the same checks as GitHub Actions. No cluster is required.
 | `just test-unit` | Run fast tests |
 | `just test-integration` | Check stdio and discovery against a local HTTPS fixture |
 | `just test` | Run offline tests |
+| `just test-release` | Check all tools with the Go SDK and [Inspector](docs/verification.md) |
 | `just test-live` | Run the [disposable Proxmox test](docs/live.md) |
 
 Use `go test -race ./...` for concurrent code.

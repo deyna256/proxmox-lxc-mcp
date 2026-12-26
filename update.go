@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/fivetwenty-io/proxmox-apiclient-go/v3/pkg/api/nodes"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -146,8 +147,11 @@ func (op *guestChange) planUpdate(p changePlan, next guestConfig) (changePlan, e
 		changes = append(changes, "hostname "+*a.Hostname)
 	}
 	if a.Description != nil {
+		if utf8.RuneCountInString(*a.Description) > 8192 {
+			return changePlan{}, errors.New("description exceeds 8192 characters")
+		}
 		params.Description = a.Description
-		changes = append(changes, "description")
+		changes = append(changes, fmt.Sprintf("description (%d characters)", utf8.RuneCountInString(*a.Description)))
 	}
 	if a.Tags != nil {
 		for _, tag := range a.Tags {
@@ -156,7 +160,7 @@ func (op *guestChange) planUpdate(p changePlan, next guestConfig) (changePlan, e
 			}
 		}
 		params.Tags = new(strings.Join(a.Tags, ";"))
-		changes = append(changes, "tags")
+		changes = append(changes, fmt.Sprintf("tags (%d entries)", len(a.Tags)))
 	}
 	if len(changes) == 0 {
 		return changePlan{}, errors.New("supply at least one changed setting")

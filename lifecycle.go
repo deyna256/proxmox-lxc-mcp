@@ -61,18 +61,13 @@ func (op *lifecycle) Plan(ctx context.Context) (changePlan, error) {
 	if err != nil {
 		return changePlan{}, err
 	}
-	c, p := state.guest, state.changePlan
-	if err := c.refresh(ctx, op.client, nil); err != nil {
+	c, err := state.standalone(ctx, op.client)
+	if err != nil {
 		return changePlan{}, err
 	}
-	if c.Name == "" || c.Name != state.current.Hostname {
-		return changePlan{}, errors.New("cannot establish guest identity")
-	}
+	p := state.changePlan
 	op.hostname = c.Name
 	p.UID = c.uid
-	if !c.unmanaged {
-		return changePlan{}, errors.New("cannot confirm that the container is outside HA management")
-	}
 	if op.action == "lxc_delete" && state.protected() {
 		return changePlan{}, errors.New("deletion protection enabled")
 	}
