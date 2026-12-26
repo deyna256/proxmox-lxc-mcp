@@ -21,29 +21,43 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "Usage: " + name + " [serve [--config FILE]|help|version]"
-	var path string
-	if len(args) == 3 && args[0] == "serve" && args[1] == "--config" && args[2] != "" {
-		path = args[2]
-	} else if len(args) > 1 {
-		return fmt.Errorf("unexpected arguments\n%s", usage)
+	const usage = "Usage: " + name + " [serve|init|doctor] [--config FILE] or help|version"
+	command, path := "serve", ""
+	if len(args) > 0 {
+		command, args = args[0], args[1:]
 	}
-	if len(args) == 1 {
-		switch args[0] {
+	if len(args) == 0 {
+		switch command {
 		case "help", "--help", "-h":
-			_, err := fmt.Fprintln(out, usage+"\n\nStart the MCP server with serve or no arguments. Defaults to stdio.")
+			_, err := fmt.Fprintln(out, usage+"\n\nStart the MCP server with serve or no arguments. Defaults to stdio.\ndoctor checks Proxmox access. init also offers MCP client registration.")
 			return err
 		case "version", "--version":
 			_, err := fmt.Fprintln(out, name, version)
 			return err
-		case "serve":
-		default:
-			return fmt.Errorf("unknown command %q\n%s", args[0], usage)
 		}
+	}
+	switch command {
+	case "serve", "doctor", "init":
+		if len(args) == 2 && args[0] == "--config" && args[1] != "" {
+			path = args[1]
+		} else if len(args) != 0 {
+			return fmt.Errorf("unexpected arguments\n%s", usage)
+		}
+	default:
+		return fmt.Errorf("unknown command or arguments\n%s", usage)
 	}
 	cfg, err := loadConfig(path)
 	if err != nil {
 		return err
+	}
+	if command != "serve" {
+		if err := doctor(ctx, cfg, out); err != nil {
+			return err
+		}
+		if command == "init" {
+			return setup(cfg, path, os.Stdin, out)
+		}
+		return nil
 	}
 	if cfg.HTTP != nil {
 		return serveHTTP(ctx, cfg)
