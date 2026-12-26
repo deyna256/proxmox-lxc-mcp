@@ -33,24 +33,27 @@ type writeOptions struct {
 }
 
 type writeResult struct {
-	PendingDisks   []volume          `json:"pending_disks,omitempty"`
-	Previous       string            `json:"previous_state,omitempty"`
-	Power          string            `json:"observed_state,omitempty"`
-	Removed        bool              `json:"removed,omitempty"`
-	Disks          []volume          `json:"disks,omitempty"`
-	Restart        *bool             `json:"restart_required,omitempty"`
-	Observed       *containerDetails `json:"observed,omitempty"`
-	Connection     string            `json:"connection"`
-	Node           string            `json:"node"`
-	ID             int64             `json:"id"`
-	RemainingSteps []string          `json:"remaining_steps,omitempty"`
-	Code           string            `json:"code,omitempty"`
-	Message        string            `json:"message,omitempty"`
-	Warnings       []string          `json:"warnings,omitempty"`
-	Status         string            `json:"status"`
-	Steps          []step            `json:"steps,omitempty"`
-	Approval       bool              `json:"approval_required,omitempty"`
-	TaskID         string            `json:"task_id,omitempty"`
+	Networks        *[]network        `json:"networks,omitempty"`
+	PendingNetworks []network         `json:"pending_networks,omitempty"`
+	PendingRemovals []string          `json:"pending_network_removals,omitempty"`
+	PendingDisks    []volume          `json:"pending_disks,omitempty"`
+	Previous        string            `json:"previous_state,omitempty"`
+	Power           string            `json:"observed_state,omitempty"`
+	Removed         bool              `json:"removed,omitempty"`
+	Disks           []volume          `json:"disks,omitempty"`
+	Restart         *bool             `json:"restart_required,omitempty"`
+	Observed        *containerDetails `json:"observed,omitempty"`
+	Connection      string            `json:"connection"`
+	Node            string            `json:"node"`
+	ID              int64             `json:"id"`
+	RemainingSteps  []string          `json:"remaining_steps,omitempty"`
+	Code            string            `json:"code,omitempty"`
+	Message         string            `json:"message,omitempty"`
+	Warnings        []string          `json:"warnings,omitempty"`
+	Status          string            `json:"status"`
+	Steps           []step            `json:"steps,omitempty"`
+	Approval        bool              `json:"approval_required,omitempty"`
+	TaskID          string            `json:"task_id,omitempty"`
 }
 
 func auditOutput(destination string) (io.Writer, func(), error) {

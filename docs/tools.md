@@ -221,13 +221,34 @@ from the same unused entry. A reused slot with another volume is rejected.
 
 ### lxc_network
 
-**`lxc_network`** requires a target. Use `list` to read interfaces. Creation
-and network writes use a `networks` array. Each entry has an interface
-identifier such as `net0`. Use `add` with a new interface and bridge,
-`update` with an existing interface and changed fields, or `remove` with
-only the interface identifier. Accept guest name, bridge, IPv4 and IPv6
-addresses with gateways, VLAN tag, MTU, MAC, firewall flag and rate limit.
-Preserve omitted settings on update. Return applied and pending interfaces.
+Call `lxc_network` with `{"action":"list","id":220}` to read applied
+`networks`, changed or newly pending `pending_networks` and interface IDs
+in `pending_network_removals`. Only permitted bridges are visible.
+
+Writes accept the same `networks` array as creation. Each entry targets
+a unique slot from `net0` to `net31`. A batch uses one configuration digest
+and one update. Safe mode asks for approval before any network change.
+
+- `add` requires a new ID and an active allowed bridge. The default guest
+  name is `ethN`.
+- `update` merges supplied fields into the pending configuration. Omitted
+  fields and additional Proxmox options are preserved. A preview includes
+  public settings carried forward from earlier pending edits.
+- `remove` accepts only IDs. Resolve pending additions or removals on the
+  affected slots first.
+
+Use `name`, `bridge`, IPv4 `ip` and `gw`, IPv6 `ip6` and `gw6`, VLAN
+`tag` (1–4094), `mtu` (64–65535), unicast `mac`, boolean `firewall` and
+nonnegative `rate`. Addresses accept CIDR, `dhcp` or `manual`. IPv6 also
+accepts `auto`. Gateways must match the address family.
+
+```json
+{"action":"update","id":220,"networks":[{"id":"net0","firewall":true}],"dry_run":true}
+```
+
+Check the returned interfaces and `restart_required`. The server never
+restarts a container to apply network settings. If readback differs from
+the requested result, inspect the partial result before retrying.
 
 ## Recovery and images
 

@@ -97,7 +97,11 @@ func (n *nodeInfo) inspect(ctx context.Context, api nodes.Service, c connection)
 	if err := n.inspectStorage(ctx, api, c.Storages); err != nil {
 		return err
 	}
-	if c.Bridges.deniesAll() {
+	return n.inspectBridges(ctx, api, c.Bridges)
+}
+
+func (n *nodeInfo) inspectBridges(ctx context.Context, api nodes.Service, allowed allowlist) error {
+	if allowed.deniesAll() {
 		return nil
 	}
 	links, err := api.ListNetwork(ctx, n.Name, nil)
@@ -112,7 +116,7 @@ func (n *nodeInfo) inspect(ctx context.Context, api nodes.Service, c connection)
 		if json.Unmarshal(row, &link) != nil || link.Iface == "" {
 			return errors.New("invalid network response")
 		}
-		if (link.Type == "bridge" || link.Type == "OVSBridge") && link.Active.Bool() && c.Bridges.allows(link.Iface) {
+		if (link.Type == "bridge" || link.Type == "OVSBridge") && link.Active.Bool() && allowed.allows(link.Iface) {
 			n.Bridges = append(n.Bridges, link.Iface)
 		}
 	}

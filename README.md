@@ -6,7 +6,7 @@ A lightweight, agent-friendly MCP server for managing LXC containers on Proxmox 
 Use `cluster_info` to discover resources, `lxc_list` to find containers,
 `lxc_get` to inspect runtime state and pending changes, and `task_get` to
 check a Proxmox task. Use `lxc_disk` to list volumes. Safe and full modes
-also support creation, cloning, settings changes, disk management, power operations
+also support creation, cloning, settings changes, disk and network management, power operations
 and deletion of stopped containers.
 
 ## Run locally
@@ -105,6 +105,13 @@ Sizes are absolute. Use `add` for new mounts. Moving or detaching a disk
 retains its data. Permanent deletion requires the unused slot and exact
 volume ID. See [disk operations](docs/tools.md#lxc_disk).
 See [resource changes](docs/tools.md#resource-changes).
+
+## Change a network interface
+
+Use `lxc_network` with `{"action":"list","id":220}` to see current and
+pending interfaces. Preview enabling the firewall on one interface with
+`{"action":"update","id":220,"networks":[{"id":"net0","firewall":true}],"dry_run":true}`.
+Omitted settings are preserved. See [network operations](docs/tools.md#lxc_network).
 
 ## Shut down and remove a container
 
