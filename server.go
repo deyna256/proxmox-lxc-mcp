@@ -70,59 +70,22 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	if cfg.caller == "" || writable {
 		registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)
 	}
-	disk, err := groupDefinition[diskArgs](cfg, "lxc_disk", diskActions)
-	if err != nil {
+	effects := make(map[string]string, len(powerActions))
+	for action, change := range powerActions {
+		effects[action] = change.effect
+	}
+	if err := errors.Join(
+		registerGroup(server, clients, cfg, "lxc_disk", diskActions, diskTool),
+		registerGroup(server, clients, cfg, "lxc_network", networkActions, changeNetworks),
+		registerGroup(server, clients, cfg, "lxc_snapshot", snapshotActions, snapshotTool),
+		registerGroup(server, clients, cfg, "lxc_template", templateActions, templateTool),
+		registerGroup(server, clients, cfg, "lxc_backup", backupActions, backupTool),
+		registerGroup(server, clients, cfg, "lxc_power", effects, powerTool),
+	); err != nil {
 		closeServer()
 		return nil, nil, err
-	}
-	if disk != nil {
-		registerTool(server, clients, disk, diskTool)
-	}
-	networkTool, err := groupDefinition[networkArgs](cfg, "lxc_network", networkActions)
-	if err != nil {
-		closeServer()
-		return nil, nil, err
-	}
-	if networkTool != nil {
-		registerTool(server, clients, networkTool, changeNetworks)
-	}
-	snap, err := groupDefinition[snapshotArgs](cfg, "lxc_snapshot", snapshotActions)
-	if err != nil {
-		closeServer()
-		return nil, nil, err
-	}
-	if snap != nil {
-		registerTool(server, clients, snap, snapshotTool)
-	}
-	tmpl, err := groupDefinition[templateArgs](cfg, "lxc_template", templateActions)
-	if err != nil {
-		closeServer()
-		return nil, nil, err
-	}
-	if tmpl != nil {
-		registerTool(server, clients, tmpl, templateTool)
-	}
-	backup, err := groupDefinition[backupArgs](cfg, "lxc_backup", backupActions)
-	if err != nil {
-		closeServer()
-		return nil, nil, err
-	}
-	if backup != nil {
-		registerTool(server, clients, backup, backupTool)
 	}
 	if writable {
-		effects := make(map[string]string, len(powerActions))
-		for action, change := range powerActions {
-			effects[action] = change.effect
-		}
-		power, err := groupDefinition[powerArgs](cfg, "lxc_power", effects)
-		if err != nil {
-			closeServer()
-			return nil, nil, err
-		}
-		if power != nil {
-			registerTool(server, clients, power, powerTool)
-		}
 		registerTool(server, clients, &mcp.Tool{Name: "lxc_migrate", Description: "Move a guest to another node in this cluster. Running guests require restart=true and incur downtime.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, migrateTool)
 		registerTool(server, clients, &mcp.Tool{Name: "lxc_delete", Description: "Permanently remove a stopped container and its managed disks. Preserve separate backups.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, deleteTool)
 		registerTool(server, clients, &mcp.Tool{Name: "lxc_update", Description: "Change only supplied container settings. Report pending changes without restarting.", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true)}}, updateTool)
@@ -146,6 +109,15 @@ func registerRead[In interface{ connectionName() string }, Out any](server *mcp.
 		}
 		return nil, out, err
 	})
+}
+
+func registerGroup[In interface{ connectionName() string }, Out any](server *mcp.Server, clients map[string]target, cfg config, name string, descriptions map[string]string, call func(context.Context, target, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) error {
+	tool, err := groupDefinition[In](cfg, name, descriptions)
+	if err != nil || tool == nil {
+		return err
+	}
+	registerTool(server, clients, tool, call)
+	return nil
 }
 
 func registerTool[In interface{ connectionName() string }, Out any](server *mcp.Server, clients map[string]target, tool *mcp.Tool, call func(context.Context, target, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) {
@@ -192,7 +164,8 @@ func groupDefinition[T any](cfg config, tool string, descriptions map[string]str
 		action.Enum = append(action.Enum, name)
 		effects = append(effects, name+" ("+descriptions[name]+")")
 		readOnly = readOnly && rule.readOnly
-		destructive = destructive || rule.disruptive
+		// Restore can overwrite a guest even when archive deletion is disabled.
+		destructive = destructive || rule.disruptive || key == "lxc_backup.restore"
 	}
 	if len(effects) == 0 {
 		return nil, nil

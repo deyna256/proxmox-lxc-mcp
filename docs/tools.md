@@ -13,10 +13,10 @@ for units, defaults and approval rules.
 - Grouped tools require `action`. Reject unknown fields and fields that
   belong to another action. Discovery annotations reflect the most
   destructive available action. Annotations never grant permission.
-- Lists accept `limit` (default 50, maximum 200) and zero-based `offset`.
+- Container, snapshot, template and backup lists accept `limit` (default 50, maximum 200) and zero-based `offset`.
   Filter before paging and sort by stable resource identifiers. Return
   `items` and `next_offset` when more results exist.
-- `detail` defaults to `compact`. Use `full` for additional data or
+- For `lxc_list` and `lxc_get`, `detail` defaults to `compact`. Use `full` for additional data or
   `fields` for an explicit list of data fields overriding detail.
   Always preserve status, identity, warnings and recovery information.
 - Writes accept `dry_run` (default false). A preview checks policy and

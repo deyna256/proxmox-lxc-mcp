@@ -169,6 +169,17 @@ func (want netFields) matches(actual netFields) bool {
 	return true
 }
 
+// Clones and restored guests must not reuse the source MAC.
+func (old netFields) regenerated(actual netFields) bool {
+	mac := actual["hwaddr"]
+	if mac == "" || strings.EqualFold(old["hwaddr"], mac) {
+		return false
+	}
+	want := maps.Clone(old)
+	want["hwaddr"] = mac
+	return want.matches(actual)
+}
+
 func (f netFields) network(id string) (network, error) {
 	n := network{ID: id, Name: f["name"], Bridge: f["bridge"], IP: f["ip"], IP6: f["ip6"], GW: f["gw"], GW6: f["gw6"], MAC: f["hwaddr"]}
 	invalid := errors.New("invalid interface configuration")

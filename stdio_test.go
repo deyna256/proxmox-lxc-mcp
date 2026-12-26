@@ -16,13 +16,19 @@ func TestStdio(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds and starts the server")
 	}
+	binary := buildServer(t)
+	for _, args := range [][]string{nil, {"serve"}} {
+		t.Run(fmt.Sprint(args), func(t *testing.T) { checkStdio(t, binary, args...) })
+	}
+}
+
+func buildServer(t *testing.T) string {
+	t.Helper()
 	binary := filepath.Join(t.TempDir(), "server")
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	for _, args := range [][]string{nil, {"serve"}} {
-		t.Run(fmt.Sprint(args), func(t *testing.T) { checkStdio(t, binary, args...) })
-	}
+	return binary
 }
 
 func checkStdio(t *testing.T, binary string, args ...string) {

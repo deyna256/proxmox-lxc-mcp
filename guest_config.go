@@ -51,7 +51,7 @@ func property(spec, key string) string {
 func (v volume) gib() int { return int((v.Bytes + (1 << 30) - 1) >> 30) }
 
 func parseVolume(key, spec string) (volume, error) {
-	store, _, err := volumeIdentity(spec)
+	store, id, err := volumeIdentity(spec)
 	size := property(spec, "size")
 	invalid := errors.New("expected a managed volume with a known size")
 	if err != nil || len(size) < 2 {
@@ -70,7 +70,7 @@ func parseVolume(key, spec string) (volume, error) {
 	if !strings.HasPrefix(mount, "/") {
 		return volume{}, invalid
 	}
-	return volume{Key: key, Store: store, Mount: mount, Bytes: int64(bytes)}, nil
+	return volume{ID: id, Key: key, Store: store, Mount: mount, Bytes: int64(bytes)}, nil
 }
 
 func (t target) guestConfig(ctx context.Context, node string, id int64) (guestConfig, error) {
@@ -196,4 +196,16 @@ func (actual guestConfig) sameSettings(saved guestConfig) bool {
 		actual.Unprivileged == saved.Unprivileged && actual.Onboot == saved.Onboot &&
 		actual.Protection == saved.Protection && actual.Tags == saved.Tags &&
 		maps.EqualFunc(actual.networks, saved.networks, maps.Equal[netFields, netFields])
+}
+
+// Bind actions requiring a standalone container to its observed identity.
+func (s guestPlan) standalone(ctx context.Context, client pve.Client) (containerInfo, error) {
+	guest := s.guest
+	if err := guest.refresh(ctx, client, nil); err != nil {
+		return containerInfo{}, err
+	}
+	if guest.Name == "" || guest.Name != s.current.Hostname || !guest.unmanaged {
+		return containerInfo{}, errors.New("cannot establish guest identity outside HA management")
+	}
+	return guest, nil
 }

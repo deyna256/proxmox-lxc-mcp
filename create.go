@@ -195,7 +195,7 @@ func (op *creation) Plan(ctx context.Context) (changePlan, error) {
 	}
 	op.image = image
 	plan := changePlan{
-		Node: n.Name, VMID: id, Pool: r.Pool, Storages: []string{r.Storage, r.TemplateStorage}, Bridges: bridges,
+		Node: n.Name, VMID: id, Pool: r.Pool, Digest: place.digest, Storages: []string{r.Storage, r.TemplateStorage}, Bridges: bridges,
 		After: allocation{Cores: r.Cores, Memory: r.Memory, Swap: *r.Swap, Disks: []int{r.Disk}, Privileged: !*r.Unprivileged},
 	}
 	if download {
@@ -220,9 +220,9 @@ func stores(n nodeInfo, kind, want string, required int64) []string {
 }
 
 type placement struct {
-	node         nodeInfo
-	roots        []string
-	store, image string
+	node                 nodeInfo
+	roots                []string
+	store, image, digest string
 }
 
 func (op *creation) place(ctx context.Context, nodes []nodeInfo, r preset, auto bool) (placement, error) {
@@ -253,7 +253,11 @@ func (op *creation) place(ctx context.Context, nodes []nodeInfo, r preset, auto 
 					continue
 				}
 			case 1:
+				if !usableImage(images) {
+					return placement{}, errors.New("local image is empty or has unknown size")
+				}
 				p.image = images[0].Image
+				p.digest = images[0].identity()
 			default:
 				return placement{}, errors.New("multiple local images match, specify an exact image")
 			}

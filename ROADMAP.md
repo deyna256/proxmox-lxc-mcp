@@ -1,6 +1,6 @@
 # Roadmap
 
-The project is in design. These milestones describe intended scope.
+These milestones describe intended scope. See the [verification report](docs/verification.md) for tested behaviour.
 
 ## First working slice
 

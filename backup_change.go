@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,8 +120,8 @@ func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p changePla
 		if err != nil {
 			return changePlan{}, err
 		}
-		c := state.guest
-		if state.protected() || c.refresh(ctx, op.client, nil) != nil || c.Status != "stopped" || !c.unmanaged || c.Name == "" || c.Name != state.current.Hostname {
+		c, err := state.standalone(ctx, op.client)
+		if state.protected() || err != nil || c.Status != "stopped" {
 			return changePlan{}, errors.New("overwrite requires an unprotected stopped container outside HA management")
 		}
 		p.VMID, p.Pool, p.UID, p.Previous, p.Overwrite = c.ID, c.Pool, c.uid, c.Status, true
@@ -140,6 +139,12 @@ func (op *backupChange) planRestore(ctx context.Context, n nodeInfo, p changePla
 		return changePlan{}, errors.New("restore destination outside allowed scope")
 	}
 	api := nodes.New(op.client)
+	if !a.Overwrite && p.Pool != "" {
+		pools, err := visiblePools(ctx, op.client, policy.Pools)
+		if err != nil || !slices.Contains(pools, p.Pool) {
+			return changePlan{}, errors.New("select an eligible pool using cluster_info")
+		}
+	}
 	raw, err := api.ListVzdumpExtractconfig(ctx, n.Name, &nodes.ListVzdumpExtractconfigParams{Volume: a.Backup})
 	if err != nil || raw == nil {
 		return changePlan{}, errors.New("cannot inspect archive configuration")
@@ -346,14 +351,7 @@ func (op *backupChange) matchesArchive(cfg guestConfig) bool {
 		return false
 	}
 	for slot, old := range s.networks {
-		actual := cfg.networks[slot]
-		mac := actual["hwaddr"]
-		if mac == "" || strings.EqualFold(old["hwaddr"], mac) {
-			return false
-		}
-		expected := maps.Clone(old)
-		expected["hwaddr"] = mac
-		if !maps.Equal(actual, expected) {
+		if !old.regenerated(cfg.networks[slot]) {
 			return false
 		}
 	}

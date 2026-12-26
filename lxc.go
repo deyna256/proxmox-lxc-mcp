@@ -190,6 +190,8 @@ func getLXC(ctx context.Context, t target, a getArgs) (containerDetails, error) 
 	return result, nil
 }
 
+var errContainerUnavailable = errors.New("container unavailable, check lxc_list")
+
 func (a getArgs) resolve(ctx context.Context, t target) (containerInfo, error) {
 	byID := a.ID != nil && *a.ID > 0 && a.Name == ""
 	byName := a.ID == nil && validName(a.Name) && !strings.ContainsAny(a.Name, "*?[]")
@@ -207,7 +209,7 @@ func (a getArgs) resolve(ctx context.Context, t target) (containerInfo, error) {
 		}
 	}
 	if len(matches) == 0 {
-		return containerInfo{}, errors.New("container unavailable, check lxc_list")
+		return containerInfo{}, errContainerUnavailable
 	}
 	if len(matches) > 1 {
 		var choices []string

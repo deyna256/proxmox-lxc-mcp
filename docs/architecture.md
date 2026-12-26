@@ -118,6 +118,9 @@ request any remaining settings or start operation separately.
 Write JSON events for mutations, denials and outcomes to stderr or a
 configured file. Include time, caller, connection, target, action, decision
 and task reference when available. Distinguish previews from writes.
+The `actions` array describes the plan. Each submission and outcome also
+identifies the current `action` and one-based `step`. A completed step
+requires readback. A later failure leaves the operation partial.
 Exclude tokens, headers, keys, raw payloads and private task logs.
 
 If the authorization event cannot be recorded, the adapter must not
