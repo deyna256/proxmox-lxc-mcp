@@ -69,6 +69,10 @@ func TestTask(t *testing.T) {
 			if err != nil || json.Unmarshal(raw, &out) != nil || out["status"] != tc.want || out["task_id"] != sampleTask || out["connection"] != "lab" || out["node"] != "a" || result.IsError != (tc.want == "unknown" || tc.want == "failed") {
 				t.Fatalf("unexpected result %s", raw)
 			}
+			wantCode := map[string]string{"failed": "task_failed", "unknown": "missing_exit_status"}[tc.want]
+			if code, _ := out["code"].(string); code != wantCode {
+				t.Fatalf("code = %q, want %q", code, wantCode)
+			}
 			if err := client.outputs["task_get"].Validate(out); err != nil {
 				t.Fatal(err)
 			}
@@ -111,15 +115,15 @@ func TestTaskWait(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		options       writeOptions
-		want          string
+		want, code    string
 		writes, polls int
 	}{
-		{"no wait", writeOptions{Wait: new(false)}, "running", 1, 0},
-		{"success", writeOptions{}, "completed", 2, 3},
-		{"disconnect", writeOptions{}, "unknown", 1, 1},
-		{"failure", writeOptions{}, "failed", 1, 1},
-		{"partial", writeOptions{}, "partial", 2, 2},
-		{"timeout", writeOptions{Timeout: new(1)}, "running", 1, 1},
+		{"no wait", writeOptions{Wait: new(false)}, "running", "", 1, 0},
+		{"success", writeOptions{}, "completed", "", 2, 3},
+		{"disconnect", writeOptions{}, "unknown", "task_unavailable", 1, 1},
+		{"failure", writeOptions{}, "failed", "task_failed", 1, 1},
+		{"partial", writeOptions{}, "partial", "task_failed", 2, 2},
+		{"timeout", writeOptions{Timeout: new(1)}, "running", "", 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -153,7 +157,7 @@ func TestTaskWait(t *testing.T) {
 				t.Fatalf("write: %v, parent: %v", err, ctx.Err())
 			}
 			wantError := tc.want != "completed" && tc.want != "running"
-			if out.Status != tc.want || (res != nil && res.IsError) != wantError {
+			if out.Status != tc.want || out.Code != tc.code || (res != nil && res.IsError) != wantError {
 				t.Fatalf("unexpected result %+v", out)
 			}
 			if out.TaskID != sampleTask || out.Connection != "lab" || out.Node != "a" || out.ID != 220 {
@@ -167,5 +171,14 @@ func TestTaskWait(t *testing.T) {
 				t.Fatalf("got %+v err=%v writes=%d polls=%d", out, err, op.writes, calls.Load())
 			}
 		})
+	}
+}
+
+func TestInvalidSubmittedTask(t *testing.T) {
+	cfg := config{Connections: map[string]connection{"lab": {Token: "test@pve!id=fixture"}}}
+	dst := target{name: "lab", gate: &writeGate{cfg: &cfg}}
+	got := dst.waitTask(t.Context(), "a", "invalid")
+	if got.Status != "unknown" || got.Code != "invalid_task" {
+		t.Fatalf("unexpected result %+v", got)
 	}
 }

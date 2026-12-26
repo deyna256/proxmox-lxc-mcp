@@ -117,6 +117,7 @@ Review [tested limits](docs/verification.md#tested-scope) before using
 other storage backends or cross-node operations. Proxmox VE 8 and older
 are unsupported.
 
+- [Compatibility, upgrades and error codes](docs/compatibility.md)
 - [Client registration and connection examples](docs/setup.md#check-access-and-register-a-client)
 - [Streamable HTTP and per-client permissions](docs/architecture.md#transports-and-identity)
 - [Configuration and access rules](SPEC.md) · [Tool reference](docs/tools.md)

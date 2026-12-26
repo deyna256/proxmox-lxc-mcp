@@ -347,7 +347,7 @@ func TestStepAudit(t *testing.T) {
 			t.Fatalf("expected partial: %+v %v", out, err)
 		}
 		if fail {
-			if op.writes != 1 || !slices.Contains(out.Warnings, "cannot record audit event") {
+			if out.Code != "step_not_started" || op.writes != 1 || !slices.Contains(out.Warnings, "cannot record audit event") {
 				t.Fatal("missing audit failure or extra write")
 			}
 			continue

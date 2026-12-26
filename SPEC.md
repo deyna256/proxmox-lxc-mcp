@@ -1,6 +1,6 @@
 # Product specification
 
-This document describes the planned first release. See the [README](README.md) for what the development build supports today.
+See the [README](README.md) for setup and the [compatibility guide](docs/compatibility.md) for public contracts and upgrades.
 
 An MCP client should be able to ask for a Debian container, discover where it
 can run, create it and verify its state without constructing Proxmox API paths.

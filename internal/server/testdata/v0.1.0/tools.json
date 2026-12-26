@@ -1,0 +1,5419 @@
+{
+  "cluster_info": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "type": "string"
+        },
+        "nodes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridges": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "capabilities": {
+                "additionalProperties": false,
+                "properties": {
+                  "rootfs_storage": {
+                    "type": "boolean"
+                  },
+                  "template_storage": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "rootfs_storage",
+                  "template_storage"
+                ],
+                "type": "object"
+              },
+              "cores": {
+                "type": "integer"
+              },
+              "memory_bytes": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "storages": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "available_bytes": {
+                      "type": "integer"
+                    },
+                    "content": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "null",
+                        "array"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "shared": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "shared",
+                    "name",
+                    "type",
+                    "content",
+                    "available_bytes"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "used_memory_bytes": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "storages",
+              "bridges",
+              "capabilities"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pools": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "presets": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "connection",
+        "nodes",
+        "pools",
+        "presets"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_backup": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "create",
+            "delete",
+            "list",
+            "restore"
+          ],
+          "type": "string"
+        },
+        "backup": {
+          "description": "Exact backup volume ID from list.",
+          "type": "string"
+        },
+        "compress": {
+          "description": "Only zstd is supported.",
+          "type": "string"
+        },
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "limit": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "mode": {
+          "description": "Only snapshot is supported.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "offset": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "pool": {
+          "type": "string"
+        },
+        "storage": {
+          "description": "Archive storage for list or create. Destination disk storage for restore.",
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "vmid": {
+          "description": "Destination VMID for restore. Defaults to a new ID.",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "backup": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "excluded": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "backup": {
+                "type": "string"
+              },
+              "protected": {
+                "type": "boolean"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "timestamp": {
+                "type": "integer"
+              },
+              "vmid": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "backup",
+              "vmid",
+              "timestamp",
+              "size_bytes",
+              "protected"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "next_offset": {
+          "type": "integer"
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_create": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_download": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "clone_mode": {
+          "description": "full (default) or linked for templates.",
+          "type": "string"
+        },
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "cores": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "disk": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "hostname": {
+          "type": "string"
+        },
+        "memory": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "onboot": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "os": {
+          "description": "An alias such as debian-13 or an exact image filename or volume ID.",
+          "type": "string"
+        },
+        "pool": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "ssh_public_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "start": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "storage": {
+          "type": "string"
+        },
+        "swap": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "template": {
+          "description": "Exact template hostname or VMID as a string. Mutually exclusive with os.",
+          "type": "string"
+        },
+        "template_storage": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "unprivileged": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "vmid": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "hostname"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_delete": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_disk": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "add",
+            "delete",
+            "detach",
+            "list",
+            "move",
+            "resize"
+          ],
+          "type": "string"
+        },
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "disk": {
+          "description": "rootfs, mpN or unusedN from list",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "mount_path": {
+          "description": "Absolute path inside the guest",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Absolute size in GiB",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "storage": {
+          "type": "string"
+        },
+        "target_storage": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "volume_id": {
+          "description": "Required for delete. Copy the exact ID returned by list.",
+          "type": "string"
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_get": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "detail": {
+          "description": "compact (default) or full to include pool and tags.",
+          "type": "string"
+        },
+        "fields": {
+          "description": "Select container fields from the output schema instead of detail. lxc_get also supports current and pending. Identity and status are always returned.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "description": "Positive VMID. Omit when specifying name.",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "description": "Exact hostname. Omit when specifying id.",
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "type": "string"
+        },
+        "container": {
+          "additionalProperties": false,
+          "properties": {
+            "cores": {
+              "type": "integer"
+            },
+            "disk_bytes": {
+              "type": "integer"
+            },
+            "id": {
+              "type": "integer"
+            },
+            "memory_bytes": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            },
+            "node": {
+              "type": "string"
+            },
+            "pool": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "node",
+            "status"
+          ],
+          "type": "object"
+        },
+        "current": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "other_pending": {
+          "type": "boolean"
+        },
+        "pending": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "pending_delete": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "connection",
+        "container"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_list": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "detail": {
+          "description": "compact (default) or full to include pool and tags.",
+          "type": "string"
+        },
+        "fields": {
+          "description": "Select container fields from the output schema instead of detail. lxc_get also supports current and pending. Identity and status are always returned.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "limit": {
+          "description": "Page size from 1 to 200. Default 50.",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "description": "Case-sensitive hostname glob, for example dev-*.",
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Zero-based start position.",
+          "type": "integer"
+        },
+        "pool": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "tag": {
+          "description": "Match one exact tag.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cores": {
+                "type": "integer"
+              },
+              "disk_bytes": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "memory_bytes": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "node": {
+                "type": "string"
+              },
+              "pool": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "node",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "next_offset": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "connection",
+        "items"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_migrate": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "restart": {
+          "description": "Allow downtime to stop and restart a running container.",
+          "type": "boolean"
+        },
+        "target_node": {
+          "description": "Exact destination node in the same cluster.",
+          "type": "string"
+        },
+        "target_storage": {
+          "description": "One destination storage or comma-separated source:destination pairs for local disks. Omit to keep storage names.",
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "target_node"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_network": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "add",
+            "list",
+            "remove",
+            "update"
+          ],
+          "type": "string"
+        },
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_power": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "restart",
+            "shutdown",
+            "start",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_snapshot": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "create",
+            "delete",
+            "list",
+            "rollback"
+          ],
+          "type": "string"
+        },
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "limit": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "offset": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "snapshot": {
+          "description": "Exact snapshot name. Required for writes.",
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "parent": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "timestamp"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "next_offset": {
+          "type": "integer"
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_template": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "available",
+            "convert",
+            "delete",
+            "download",
+            "list"
+          ],
+          "type": "string"
+        },
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "image": {
+          "description": "Official filename or OS alias for download. Exact local volume ID for delete.",
+          "type": "string"
+        },
+        "limit": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "offset": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "storage": {
+          "description": "Image storage for download or delete. Optional filter for list.",
+          "type": "string"
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "image": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "node": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "source": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "source",
+              "node"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "next_offset": {
+          "type": "integer"
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "lxc_update": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "description": "Connection name. Required when more than one is configured.",
+          "type": "string"
+        },
+        "cores": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "description": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "hostname": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "id": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "memory": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Restrict results to this exact node name.",
+          "type": "string"
+        },
+        "onboot": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "swap": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "timeout": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "wait": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_required": {
+          "type": "boolean"
+        },
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "image": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "observed": {
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "container": {
+              "additionalProperties": false,
+              "properties": {
+                "cores": {
+                  "type": "integer"
+                },
+                "disk_bytes": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "memory_bytes": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "node": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "tags": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "node",
+                "status"
+              ],
+              "type": "object"
+            },
+            "current": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "other_pending": {
+              "type": "boolean"
+            },
+            "pending": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "pending_delete": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "connection",
+            "container"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "observed_node": {
+          "type": "string"
+        },
+        "observed_state": {
+          "type": "string"
+        },
+        "pending_disks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "disk": {
+                "type": "string"
+              },
+              "mount_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "storage": {
+                "type": "string"
+              },
+              "volume_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "disk",
+              "storage"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_network_removals": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pending_networks": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bridge": {
+                "type": "string"
+              },
+              "firewall": {
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "gw": {
+                "type": "string"
+              },
+              "gw6": {
+                "type": "string"
+              },
+              "id": {
+                "description": "Interface slot net0 through net31.",
+                "type": "string"
+              },
+              "ip": {
+                "description": "IPv4 prefix, dhcp or manual.",
+                "type": "string"
+              },
+              "ip6": {
+                "description": "IPv6 prefix, auto, dhcp or manual.",
+                "type": "string"
+              },
+              "mac": {
+                "type": "string"
+              },
+              "mtu": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "null",
+                  "number"
+                ]
+              },
+              "tag": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "previous_state": {
+          "type": "string"
+        },
+        "remaining_steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "restart_required": {
+          "type": [
+            "null",
+            "boolean"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "effect"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "target_node": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "connection",
+        "node",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "task_get": {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "type": "string"
+        },
+        "node": {
+          "description": "Node returned with the task.",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "Complete native Proxmox UPID.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node",
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "exit_status": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "connection",
+        "node",
+        "task_id",
+        "state"
+      ],
+      "type": "object"
+    }
+  }
+}
