@@ -85,6 +85,15 @@ An omitted allowlist adds no restriction. An empty list permits nothing.
 Protected IDs cannot be modified, including through restore. Privileged
 containers require explicit permission. See [access enforcement](docs/architecture.md).
 
+## Monitoring
+
+Expose read-only `node_status`, `node_metrics`, `lxc_status` and `lxc_metrics`
+without changing existing tools. Separate current usage from capacity and
+cumulative counters from RRD rates. Default history to a day with AVERAGE
+consolidation. Preserve missing values and timestamps; never fill gaps with
+zero. Apply existing connection, node and guest visibility before target
+reads. Return bounded pages. See the [monitoring contract](docs/metrics.md).
+
 ## Creation
 
 1. Merge explicit arguments over a named preset, then connection defaults,

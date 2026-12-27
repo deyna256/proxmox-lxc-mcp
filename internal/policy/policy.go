@@ -87,6 +87,10 @@ type Plan struct {
 type Action struct{ ReadOnly, Disruptive, digest bool }
 
 var actions = map[string]Action{
+	"node_status":            {ReadOnly: true},
+	"node_metrics":           {ReadOnly: true},
+	"lxc_status":             {ReadOnly: true},
+	"lxc_metrics":            {ReadOnly: true},
 	"cluster_info":           {ReadOnly: true},
 	"lxc_list":               {ReadOnly: true},
 	"lxc_get":                {ReadOnly: true},

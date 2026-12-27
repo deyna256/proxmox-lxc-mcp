@@ -30,6 +30,10 @@ These milestones describe intended scope. See the [verification report](docs/ver
 
 ## v0.2.0
 
+- Add read-only node and LXC status and bounded RRD history with explicit
+  units and gaps. See the [monitoring contract](docs/metrics.md). Release
+  remains pending review and publication; production monitoring is untested.
+
 Defer [MCP Registry publication](docs/registry.md) until a new image
 can prove ownership. Use the
 [agent comparison](docs/comparison.md) to guide changes to tool context

@@ -51,10 +51,16 @@ func TestV010Contract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != len(want) {
-		t.Fatalf("got %d tools, want %d", len(tools.Tools), len(want))
+	if len(tools.Tools) != len(want)+4 {
+		t.Fatalf("got %d tools, want %d", len(tools.Tools), len(want)+4)
 	}
 	for _, tool := range tools.Tools {
+		if _, historical := want[tool.Name]; !historical {
+			if !slices.Contains([]string{"node_status", "node_metrics", "lxc_status", "lxc_metrics"}, tool.Name) {
+				t.Errorf("unexpected added tool %s", tool.Name)
+			}
+			continue
+		}
 		for key, schema := range map[string]any{"inputSchema": tool.InputSchema, "outputSchema": tool.OutputSchema} {
 			if !reflect.DeepEqual(schema, want[tool.Name][key]) {
 				t.Errorf("%s: %s differs from v0.1.0", tool.Name, key)

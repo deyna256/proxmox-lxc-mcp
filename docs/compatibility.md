@@ -56,8 +56,8 @@ types before deployment.
 - Tool names, grouped actions, input and structured output fields, types,
   required fields and units follow the [tool reference](tools.md).
   Discovery depends on role and policy. A read-only stdio connection
-  exposes nine tools by default. A read-only HTTP caller also loses
-  `task_get`. A full connection with no disabled tools exposes 14.
+  exposes 13 tools by default. A read-only HTTP caller also loses
+  `task_get`. A full connection with no disabled tools exposes 18.
 - Keep the [configuration keys and defaults](../SPEC.md), CLI commands,
   environment variables, [client scope rules](architecture.md#transports-and-identity)
   and approval behaviour. Omitted allowlists inherit visibility. Empty
@@ -79,6 +79,14 @@ types before deployment.
 | `submission_unknown` | The write may have reached Proxmox. Check state before any retry. |
 | `verification_pending` | No task ID and no verified inventory result. Recheck inventory. |
 | `verification_failed` | A completed step could not be verified. Inspect effective and pending state. |
+
+## Additive monitoring tools
+
+The next minor release adds four [monitoring tools](metrics.md). All 14
+historical tool schemas remain checked against the unchanged v0.1.0 fixture.
+Clients can keep their existing calls; refresh discovery to use the new tools.
+No configuration migration is required. Node monitoring needs `Sys.Audit`
+on the permitted node; LXC monitoring uses existing `VM.Audit` grants.
 
 ## Versioning and regression checks
 
