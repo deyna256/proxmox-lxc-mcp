@@ -73,6 +73,10 @@ func newServer(cfg config) (*mcp.Server, func(), error) {
 	})
 	registerRead(server, clients, "lxc_list", "List visible LXC containers by VMID. Filter by name pattern, node, pool, status or tag before paging.", listLXC)
 	registerRead(server, clients, "lxc_get", "Read runtime status, current settings and pending changes for one exact VMID or hostname.", getLXC)
+	registerRead(server, clients, "node_status", "Read current CPU, RAM and root filesystem usage and capacities for one visible online node.", nodeStatus)
+	registerRead(server, clients, "node_metrics", "Read bounded node RRD history. Missing values remain absent; network values are rates.", nodeMetrics)
+	registerRead(server, clients, "lxc_status", "Read current usage, capacities and cumulative IO counters for one visible container.", lxcStatus)
+	registerRead(server, clients, "lxc_metrics", "Read bounded container RRD history. Missing values remain absent; IO values are rates.", lxcMetrics)
 	writable := policy.Writable(cfg.Mode)
 	if cfg.caller == "" || writable {
 		registerRead(server, clients, "task_get", "Check one Proxmox task once. Never resume or retry an operation.", getTask)

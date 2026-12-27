@@ -9,7 +9,7 @@ without SSH or a shell inside the guest. You choose which resources the
 agent can see, which changes it can make and when it needs approval.
 
 [Quick start](#quick-start) · [Setup and workflows](docs/setup.md) ·
-[14 MCP tools](docs/tools.md) · [Releases](https://github.com/deyna256/proxmox-lxc-mcp/releases)
+[18 MCP tools](docs/tools.md) · [Releases](https://github.com/deyna256/proxmox-lxc-mcp/releases)
 
 ## Quick start
 
@@ -26,6 +26,7 @@ startup_timeout_sec = 60
 
 Replace the example URL below and run the commands each time you start Codex.
 Use the HTTPS origin and a read-only API token with `VM.Audit`.
+[Node monitoring](docs/metrics.md) additionally needs `Sys.Audit` on the selected node.
 In Bash, enter the token as `user@realm!tokenid=secret` at the hidden prompt.
 
 ```bash

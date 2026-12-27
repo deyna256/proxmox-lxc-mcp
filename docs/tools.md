@@ -40,6 +40,19 @@ and the [compatibility guide](compatibility.md#stable-surface) for error codes.
 | `lxc_delete` | Stopped target only. Reject running containers. Preserve separate backups. | Removed ID and verification result |
 | `task_get` | Connection, node and task_id from a previous call. Read only. | Native task state, exit status when known and sanitized error on failure |
 
+## Monitoring
+
+| Tool | Inputs | Result |
+| --- | --- | --- |
+| `node_status` | Optional exact node; resolve one visible online node | Current CPU, RAM and root filesystem usage separately from capacity |
+| `node_metrics` | Optional node, timeframe, cf, limit and offset | Bounded CPU, RAM, root filesystem and network RRD history |
+| `lxc_status` | Existing target (id or name, optional node) | Current usage, capacity, power state and cumulative IO counters |
+| `lxc_metrics` | Existing target, timeframe, cf, limit and offset | Bounded CPU, RAM, root disk and IO RRD history |
+
+All four are read-only. See [monitoring semantics](metrics.md) for permissions,
+examples, time and units, gaps, consolidation, pagination and backend limits.
+Monitoring inputs do not accept `detail`, `fields` or `dry_run`.
+
 ## Migration
 
 Use `lxc_migrate` for one container outside HA management. Select a

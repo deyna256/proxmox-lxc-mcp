@@ -10,10 +10,13 @@ GET /nodes/{node}/lxc/{vmid}/config
 GET /nodes/{node}/lxc/{vmid}/feature
 GET /nodes/{node}/lxc/{vmid}/migrate
 GET /nodes/{node}/lxc/{vmid}/pending
+GET /nodes/{node}/lxc/{vmid}/rrddata
 GET /nodes/{node}/lxc/{vmid}/snapshot
 GET /nodes/{node}/lxc/{vmid}/snapshot/{snapname}/config
 GET /nodes/{node}/lxc/{vmid}/status/current
 GET /nodes/{node}/network
+GET /nodes/{node}/rrddata
+GET /nodes/{node}/status
 GET /nodes/{node}/storage
 GET /nodes/{node}/storage/{storage}/content
 GET /nodes/{node}/tasks/{upid}/status

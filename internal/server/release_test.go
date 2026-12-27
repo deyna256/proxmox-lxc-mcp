@@ -109,6 +109,8 @@ func exercise(t *testing.T, starts *atomic.Int32, tools []*mcp.Tool, call func(*
 	before := starts.Load()
 	cases := map[string]map[string]any{
 		"cluster_info": {}, "lxc_list": {}, "lxc_get": {"id": 220},
+		"node_status": {"node": "a"}, "node_metrics": {"node": "a"},
+		"lxc_status": {"id": 220}, "lxc_metrics": {"id": 220},
 		"lxc_create":   {"hostname": "fresh", "node": "a", "os": "debian-13", "dry_run": true},
 		"lxc_delete":   {"id": 220, "dry_run": true},
 		"lxc_migrate":  {"id": 220, "target_node": "b", "dry_run": true},
@@ -122,7 +124,7 @@ func exercise(t *testing.T, starts *atomic.Int32, tools []*mcp.Tool, call func(*
 		"task_get":     {"node": "a", "task_id": sampleTask},
 	}
 	if len(tools) != len(cases) {
-		t.Fatalf("expected 14 tools, got %d", len(tools))
+		t.Fatalf("expected 18 tools, got %d", len(tools))
 	}
 	for _, tool := range tools {
 		args, ok := cases[tool.Name]
@@ -174,6 +176,7 @@ func exercise(t *testing.T, starts *atomic.Int32, tools []*mcp.Tool, call func(*
 func releaseFixture(t *testing.T, starts *atomic.Int32) *httptest.Server {
 	data := map[string]string{
 		"/cluster/resources":              `[{"type":"lxc","vmid":220,"name":"demo","node":"a","status":"stopped"}]`,
+		"/nodes/a/lxc/220/rrddata":        `[{"time":1700000000,"cpu":0.25,"mem":128,"maxmem":512,"disk":1024,"maxdisk":4096,"netin":1,"netout":2,"diskread":3,"diskwrite":4},{"time":1700000060}]`,
 		"/cluster/nextid":                 `"221"`,
 		"/nodes":                          `[{"node":"a","status":"online","maxcpu":4,"maxmem":8589934592,"mem":0},{"node":"b","status":"online","maxcpu":4,"maxmem":8589934592,"mem":0}]`,
 		"/pools":                          `[]`,
@@ -184,6 +187,8 @@ func releaseFixture(t *testing.T, starts *atomic.Int32) *httptest.Server {
 		"/nodes/a/lxc/220/snapshot":       `[{"name":"current","running":0,"digest":"abc"}]`,
 	}
 	for _, node := range []string{"/nodes/a", "/nodes/b"} {
+		data[node+"/status"] = `{"cpu":0.25,"cpuinfo":{"cpus":4},"memory":{"used":1024,"total":4096},"rootfs":{"used":4096,"total":8192},"uptime":100}`
+		data[node+"/rrddata"] = `[{"time":1700000000,"cpu":0,"memused":1024,"memtotal":4096,"rootused":4096,"roottotal":8192,"netin":1,"netout":2},{"time":1700000060}]`
 		data[node+"/version"] = `{"version":"9.3.1"}`
 		data[node+"/network"] = `[{"iface":"vmbr0","type":"bridge","active":1}]`
 		data[node+"/storage"] = `[{"storage":"ssd","content":"rootdir,vztmpl,backup","type":"dir","active":1,"enabled":1,"avail":34359738368}]`

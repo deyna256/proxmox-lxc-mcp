@@ -89,7 +89,7 @@ func connect(t *testing.T, cfg config) *testClient {
 		t.Fatal(err)
 	}
 	outputs := make(map[string]*jsonschema.Resolved)
-	want := map[string]bool{"cluster_info": true, "lxc_list": true, "lxc_get": true, "task_get": true}
+	want := map[string]bool{"node_status": true, "node_metrics": true, "lxc_status": true, "lxc_metrics": true, "cluster_info": true, "lxc_list": true, "lxc_get": true, "task_get": true}
 	writable := cfg.Mode == "safe" || cfg.Mode == "full"
 	for tool, writeActions := range map[string][]string{
 		"lxc_disk":     {"add", "resize", "move", "detach", "delete"},
