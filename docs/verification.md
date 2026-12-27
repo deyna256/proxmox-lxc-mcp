@@ -15,7 +15,7 @@ PATH="$PWD/.local/inspector/node_modules/.bin:$PATH" just test-release
 ```
 
 The test builds the stdio executable and runs the HTTP handler on loopback.
-Each client discovers all 14 tools on each transport, validates the input
+Each client discovers all 18 tools on each transport, validates the input
 and structured output against the advertised schemas and checks the result
 status. Both clients use a simulated HTTPS Proxmox API. The only allowed
 submission is one simulated start per client and transport to obtain a task
@@ -23,12 +23,19 @@ for polling.
 
 | Client | stdio | Streamable HTTP |
 | --- | --- | --- |
-| Go SDK | 14/14 | 14/14 |
-| Inspector CLI | 14/14 | 14/14 |
+| Go SDK | 18/18 | 18/18 |
+| Inspector CLI | 18/18 | 18/18 |
 
-The matrix covers reads, list actions, create, update, power, deletion and
-migration previews, and a submitted power task. It does not execute every
-mutation on a real cluster. Inspector's separate portability report flagged
+The matrix includes all four [monitoring tools](metrics.md). Each client
+requests current status and RRD history for a node and a container.
+These fixtures verify the MCP contract. They do not establish which
+metrics a live Proxmox installation collects.
+
+The other cases cover inventory, task polling, and previews of changes
+such as creation, migration and deletion. The disposable test below checks
+a subset of those operations on Proxmox.
+
+The earlier Inspector portability report for the 14-tool surface flagged
 305 nullable schema fields across 13 tools and no errors. Clients limited
 to a single JSON Schema type per field may require adaptation.
 
